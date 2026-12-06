@@ -27,6 +27,9 @@
 | Circuit breaker | off; `.circuitBreaker()` = 50 % of last 100 (min 20), open 30 s, 5 trials, per client | per client | `CircuitBreakerPolicy.defaults()` |
 | Rate limit | off; no default quota | per client | `RateLimitPolicy` |
 | Fallback | none (failures throw) | per call | `bodyOrElse` |
+| Retry budget | 20 % of requests + 10 retries/s per client | per client | `RetryPolicy.defaults()` |
+| Auth | none; when set, credentials only to the base URL origin or listed hosts | per client | `builder.auth(...)` |
+| Token cache | refresh 30 s before expiry (≤ half lifetime), 5 s skew, 10 s acquisition limit, 1 s failure backoff | per provider | `TokenCacheOptions.defaults()` |
 | Redirects | not followed; `standard()` = 5 hops, cross-origin with credential stripping, no https->http, safe methods only | per client | `RedirectPolicy` |
 
 Global (process-wide) concurrency limits, named pools, retry, breaker, cache, auth, logging and
@@ -45,7 +48,7 @@ Spring Boot precedence is in ADR-0007. Properties under `reqhelme.defaults.*` an
 `proxy.{host,port,direct}`, `redirects.{follow,max-redirects,allow-cross-origin,allow-https-to-http,follow-unsafe-methods}`,
 `logging.{enabled,format,detail,slow-threshold}`, `retry.{enabled,max-attempts,initial-backoff,max-backoff}`,
 `circuit-breaker.{enabled,failure-rate-threshold,window-size,minimum-calls,open-duration,half-open-calls,scope}`,
-`rate-limit.{permits,period}`.
+`rate-limit.{permits,period}`, and per client only: `auth.{provider,bearer-token,basic.*,oauth2.{token-uri,client-id,client-secret,scopes,audience},hosts}`.
 
 ## API sketch
 

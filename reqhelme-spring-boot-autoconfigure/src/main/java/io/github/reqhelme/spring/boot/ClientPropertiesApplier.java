@@ -2,6 +2,8 @@ package io.github.reqhelme.spring.boot;
 
 import io.github.reqhelme.client.RedirectPolicy;
 import io.github.reqhelme.client.ReqHelmeClient;
+import io.github.reqhelme.client.auth.AuthProvider;
+import io.github.reqhelme.client.auth.OAuth2ClientCredentials;
 import io.github.reqhelme.client.observe.LoggingOptions;
 import io.github.reqhelme.client.resilience.CircuitBreakerPolicy;
 import io.github.reqhelme.client.resilience.RateLimitPolicy;
@@ -15,6 +17,7 @@ import org.springframework.boot.ssl.SslBundles;
 import org.springframework.util.ClassUtils;
 
 import javax.net.ssl.SSLContext;
+import java.net.URI;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
@@ -90,6 +93,7 @@ final class ClientPropertiesApplier {
         b = retry(b, properties.getRetry(), parent == null ? null : parent.getRetry());
         b = circuitBreaker(b, properties.getCircuitBreaker(), parent == null ? null : parent.getCircuitBreaker());
         b = rateLimit(b, properties.getRateLimit(), parent == null ? null : parent.getRateLimit(), path);
+        b = auth(b, properties.getAuth(), path + ".auth", allowCredentials);
         return b;
     }
 
@@ -249,6 +253,52 @@ final class ClientPropertiesApplier {
             throw new ReqHelmeConfigurationException(path + ".rate-limit needs both permits and period");
         }
         return builder.rateLimit(RateLimitPolicy.of(permits, period));
+    }
+
+    private ReqHelmeClient.Builder auth(ReqHelmeClient.Builder builder, ReqHelmeProperties.Auth auth, String path,
+                                        boolean allowCredentials) {
+        if (auth == null || !auth.isConfigured()) {
+            return builder;
+        }
+        if (!allowCredentials) {
+            throw new ReqHelmeConfigurationException(path + " cannot be a global default; configure it per client");
+        }
+        int kinds = (auth.getProvider() != null ? 1 : 0) + (auth.getBearerToken() != null ? 1 : 0)
+                + (auth.getBasic().getUsername() != null ? 1 : 0) + (auth.getOauth2().getTokenUri() != null ? 1 : 0);
+        if (kinds > 1) {
+            throw new ReqHelmeConfigurationException(path + ": configure only one of provider, bearer-token, basic, oauth2");
+        }
+        AuthProvider provider;
+        if (auth.getProvider() != null) {
+            provider = bean(auth.getProvider(), AuthProvider.class, path + ".provider");
+        } else if (auth.getBearerToken() != null) {
+            provider = io.github.reqhelme.client.auth.Auth.bearer(auth.getBearerToken());
+        } else if (auth.getBasic().getUsername() != null) {
+            String password = auth.getBasic().getPassword();
+            if (password == null) {
+                throw new ReqHelmeConfigurationException(path + ".basic.password is required");
+            }
+            provider = io.github.reqhelme.client.auth.Auth.basic(auth.getBasic().getUsername(), password.toCharArray());
+        } else {
+            ReqHelmeProperties.OAuth2 oauth2 = auth.getOauth2();
+            if (oauth2.getClientId() == null || oauth2.getClientSecret() == null) {
+                throw new ReqHelmeConfigurationException(path + ".oauth2 needs client-id and client-secret");
+            }
+            OAuth2ClientCredentials.Builder source = OAuth2ClientCredentials.builder(URI.create(oauth2.getTokenUri()))
+                    .clientId(oauth2.getClientId())
+                    .clientSecret(oauth2.getClientSecret());
+            if (oauth2.getScopes() != null) {
+                source.scope(oauth2.getScopes().toArray(String[]::new));
+            }
+            if (oauth2.getAudience() != null) {
+                source.audience(oauth2.getAudience());
+            }
+            provider = io.github.reqhelme.client.auth.Auth.tokens(source.build());
+        }
+        List<String> hosts = auth.getHosts();
+        return hosts == null || hosts.isEmpty()
+                ? builder.auth(provider)
+                : builder.auth(provider, hosts.toArray(String[]::new));
     }
 
     private static <T> T first(T own, T parent, T fallback) {

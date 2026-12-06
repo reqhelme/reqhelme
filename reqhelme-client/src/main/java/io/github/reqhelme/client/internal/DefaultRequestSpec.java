@@ -9,6 +9,7 @@ import io.github.reqhelme.client.observe.RequestObserver;
 import io.github.reqhelme.client.observe.RequestSummary;
 import io.github.reqhelme.client.resilience.RetryPolicy;
 import io.github.reqhelme.client.RequestResult;
+import io.github.reqhelme.client.auth.AuthProvider;
 import io.github.reqhelme.client.context.ContextPropagator;
 import io.github.reqhelme.client.convert.MultipartData;
 import io.github.reqhelme.client.transport.HttpTransport;
@@ -111,6 +112,8 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
     private String resourceGroupName;
     private LoggingOptions requestLogging;
     private RetryPolicy requestRetry;
+    private AuthProvider requestAuth;
+    private boolean noAuth;
     private boolean idempotent;
     private Duration recoveryBudget;
 
@@ -261,6 +264,20 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
     @Override
     public ReqHelmeClient.RequestBodySpec resourceGroup(String name) {
         this.resourceGroupName = Objects.requireNonNull(name, "name");
+        return this;
+    }
+
+    @Override
+    public ReqHelmeClient.RequestBodySpec auth(AuthProvider provider) {
+        this.requestAuth = Objects.requireNonNull(provider, "provider");
+        this.noAuth = false;
+        return this;
+    }
+
+    @Override
+    public ReqHelmeClient.RequestBodySpec noAuth() {
+        this.noAuth = true;
+        this.requestAuth = null;
         return this;
     }
 
@@ -759,6 +776,17 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
         return builder;
     }
 
+    private AuthProvider effectiveAuth(URI target) {
+        if (noAuth) {
+            return null;
+        }
+        if (requestAuth != null) {
+            return requestAuth;
+        }
+        AuthBinding binding = config.auth();
+        return binding != null && binding.allows(target) ? binding.provider() : null;
+    }
+
     private Object effectiveApiVersion() {
         Object version = apiVersion == UNSET ? config.defaultApiVersion() : apiVersion;
         if (version != null && config.apiVersionInserter() == null) {
@@ -894,7 +922,8 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
                         new Chain(context, transport, index + 1, nonRepeatableSent));
             }
             return Attempts.execute(request, context, requestRetry != null ? requestRetry : config.retryPolicy(),
-                    idempotent, config.breakers(), config.rateLimiter(), this::sendFollowingRedirects);
+                    config.retryBudget(), idempotent, config.breakers(), config.rateLimiter(),
+                    effectiveAuth(request.uri()), this::sendFollowingRedirects);
         }
 
         private ClientResponse sendFollowingRedirects(ClientRequest request) throws IOException {

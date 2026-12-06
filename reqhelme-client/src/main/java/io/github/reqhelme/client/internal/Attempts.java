@@ -1,5 +1,7 @@
 package io.github.reqhelme.client.internal;
 
+import io.github.reqhelme.client.auth.AuthContext;
+import io.github.reqhelme.client.auth.AuthProvider;
 import io.github.reqhelme.client.http.ClientRequest;
 import io.github.reqhelme.client.http.ClientResponse;
 import io.github.reqhelme.client.http.HttpHeaders;
@@ -7,8 +9,10 @@ import io.github.reqhelme.client.resilience.CircuitBreaker;
 import io.github.reqhelme.client.resilience.CircuitBreakerOpenException;
 import io.github.reqhelme.client.resilience.RateLimitedException;
 import io.github.reqhelme.client.resilience.RateLimiter;
+import io.github.reqhelme.client.resilience.RetryBudget;
 import io.github.reqhelme.client.resilience.RetryPolicy;
 import io.github.reqhelme.core.CancellationReason;
+import io.github.reqhelme.core.Deadline;
 import io.github.reqhelme.core.ExecutionContext;
 import io.github.reqhelme.core.Registration;
 import io.github.reqhelme.core.RemoteOutcome;
@@ -19,6 +23,7 @@ import io.github.reqhelme.core.exception.TimeoutKind;
 import io.github.reqhelme.core.exception.TransportException;
 
 import java.io.IOException;
+import java.net.URI;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -44,12 +49,20 @@ final class Attempts {
     }
 
     static ClientResponse execute(ClientRequest request, ExecutionContext context, RetryPolicy retry,
-                                  boolean explicitlyIdempotent, BreakerRegistry breakers, RateLimiter rateLimiter,
-                                  Sender sender) throws IOException {
+                                  RetryBudget budget, boolean explicitlyIdempotent, BreakerRegistry breakers,
+                                  RateLimiter rateLimiter, AuthProvider auth, Sender sender) throws IOException {
         boolean replaySafe = explicitlyIdempotent || request.method().isIdempotent()
                 || request.headers().contains("Idempotency-Key");
+        boolean useBudget = retry.enabled() && budget != null && budget.enabled() && retry.budgetRatio() > 0.0;
+        if (useBudget) {
+            budget.onRequest();
+        }
+        AuthContext authContext = auth == null ? null : new DefaultAuthContext(context, request.uri());
+        boolean authReplayed = false;
+        int attempt = 0;
         while (true) {
-            int attempt = context.nextAttempt();
+            context.nextAttempt();
+            attempt++;
             context.checkActive();
             acquireRateLimit(context, rateLimiter);
             CircuitBreaker breaker = breakers == null ? null : breakers.forUri(request.uri());
@@ -57,16 +70,28 @@ final class Attempts {
                 throw new CircuitBreakerOpenException(breaker.name(), context.requestId());
             }
             long start = context.clock().nanoTime();
+            if (retry.attemptTimeout() != null) {
+                context.attemptDeadline(Deadline.after(retry.attemptTimeout(), context.clock()));
+            }
             ClientResponse response;
+            ClientRequest sent = request;
             try {
-                response = sender.send(request);
+                if (auth != null) {
+                    ClientRequest.Builder authenticated = request.mutate();
+                    auth.apply(authenticated, authContext);
+                    sent = authenticated.build();
+                }
+                response = sender.send(sent);
             } catch (IOException | RuntimeException e) {
                 recordFailure(breaker, context, e, context.clock().nanoTime() - start);
                 if (shouldRetry(e, context, retry, attempt, replaySafe, request)
+                        && (!useBudget || budget.tryRetry())
                         && backoff(context, retry, attempt + 1, null)) {
                     continue;
                 }
                 throw e;
+            } finally {
+                context.attemptDeadline(null);
             }
             int status = response.status().value();
             if (breaker != null) {
@@ -77,16 +102,35 @@ final class Attempts {
                     breaker.onSuccess(duration);
                 }
             }
+            if (status == 401 && auth != null && !authReplayed && request.body().repeatable()
+                    && auth.onUnauthorized(sent, authContext)) {
+                authReplayed = true;
+                attempt--;
+                discard(response);
+                continue;
+            }
             if (attempt < retry.maxAttempts() && retry.retryStatuses().contains(status) && replaySafe
                     && request.body().repeatable()) {
                 Duration delay = delay(retry, attempt + 1, response.headers());
-                if (delay != null && fits(context, delay)) {
+                if (delay != null && fits(context, delay) && (!useBudget || budget.tryRetry())) {
                     discard(response);
                     sleep(context, delay.toNanos());
                     continue;
                 }
             }
             return response;
+        }
+    }
+
+    private record DefaultAuthContext(ExecutionContext context, URI uri) implements AuthContext {
+        @Override
+        public String requestId() {
+            return context.requestId();
+        }
+
+        @Override
+        public Deadline deadline() {
+            return context.deadline();
         }
     }
 

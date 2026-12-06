@@ -7,6 +7,7 @@ import io.github.reqhelme.client.ResourceGroupResolver;
 import io.github.reqhelme.client.context.ContextPropagator;
 import io.github.reqhelme.client.observe.RequestObserver;
 import io.github.reqhelme.client.resilience.RateLimiter;
+import io.github.reqhelme.client.resilience.RetryBudget;
 import io.github.reqhelme.client.resilience.RetryPolicy;
 import io.github.reqhelme.client.convert.ConverterRegistry;
 import io.github.reqhelme.client.error.ExceptionHandlers;
@@ -56,8 +57,10 @@ record ClientConfig(
         List<ContextPropagator> contextPropagators,
         List<RequestObserver> observers,
         RetryPolicy retryPolicy,
+        RetryBudget retryBudget,
         BreakerRegistry breakers,
         RateLimiter rateLimiter,
+        AuthBinding auth,
         LifecycleListener listener,
         MonotonicClock clock,
         DefaultClientBuilder source) {

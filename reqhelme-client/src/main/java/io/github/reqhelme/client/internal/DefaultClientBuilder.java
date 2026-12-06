@@ -3,6 +3,9 @@ package io.github.reqhelme.client.internal;
 import io.github.reqhelme.client.ApiVersionInserter;
 import io.github.reqhelme.client.RedirectPolicy;
 import io.github.reqhelme.client.ReqHelmeClient;
+import io.github.reqhelme.client.auth.AuthProvider;
+import io.github.reqhelme.client.http.HostPattern;
+import io.github.reqhelme.client.uri.UriTemplate;
 import io.github.reqhelme.client.ResourceGroup;
 import io.github.reqhelme.client.ResourceGroupResolver;
 import io.github.reqhelme.client.context.ContextPropagator;
@@ -12,6 +15,7 @@ import io.github.reqhelme.client.observe.RequestObserver;
 import io.github.reqhelme.client.resilience.CircuitBreakerPolicy;
 import io.github.reqhelme.client.resilience.RateLimitPolicy;
 import io.github.reqhelme.client.resilience.RateLimiter;
+import io.github.reqhelme.client.resilience.RetryBudget;
 import io.github.reqhelme.client.resilience.RetryPolicy;
 import io.github.reqhelme.client.convert.BodyConverter;
 import io.github.reqhelme.client.convert.ConverterRegistry;
@@ -98,6 +102,8 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
         RetryPolicy retryPolicy = RetryPolicy.NONE;
         CircuitBreakerPolicy circuitBreaker;
         RateLimitPolicy rateLimit;
+        AuthProvider auth;
+        List<String> authHosts = List.of();
 
         State copy() {
             State copy = new State();
@@ -138,6 +144,8 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
             copy.retryPolicy = retryPolicy;
             copy.circuitBreaker = circuitBreaker;
             copy.rateLimit = rateLimit;
+            copy.auth = auth;
+            copy.authHosts = authHosts;
             return copy;
         }
     }
@@ -492,6 +500,30 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
     }
 
     @Override
+    public ReqHelmeClient.Builder auth(AuthProvider provider) {
+        return with(b -> {
+            b.auth = provider;
+            b.authHosts = List.of();
+        });
+    }
+
+    @Override
+    public ReqHelmeClient.Builder auth(AuthProvider provider, String... hosts) {
+        Objects.requireNonNull(provider, "provider");
+        if (hosts.length == 0) {
+            throw new IllegalArgumentException("At least one host is required; use auth(provider) to bind to the base URL");
+        }
+        for (String host : hosts) {
+            HostPattern.parse(host);
+        }
+        List<String> list = List.of(hosts);
+        return with(b -> {
+            b.auth = provider;
+            b.authHosts = list;
+        });
+    }
+
+    @Override
     public ReqHelmeClient.Builder observer(RequestObserver observer) {
         List<RequestObserver> list = append(state.observers, Objects.requireNonNull(observer, "observer"));
         return with(b -> b.observers = list);
@@ -585,9 +617,11 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
                 state.contextPropagators,
                 observers(),
                 state.retryPolicy,
+                retryBudget(),
                 state.circuitBreaker == null ? null
                         : new BreakerRegistry(state.name, state.circuitBreaker, state.clock),
                 state.rateLimit == null ? null : new RateLimiter(state.rateLimit, state.clock),
+                authBinding(),
                 state.listener,
                 state.clock,
                 this);
@@ -630,6 +664,36 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
             throw e;
         }
         return Collections.unmodifiableMap(resolved);
+    }
+
+    /** One budget per client, sized from the client's policy (or the defaults when retries are off). */
+    private RetryBudget retryBudget() {
+        RetryPolicy policy = state.retryPolicy.enabled() ? state.retryPolicy : RetryPolicy.defaults();
+        return new RetryBudget(policy.budgetRatio(), policy.budgetMinPerSecond(), state.clock);
+    }
+
+    /**
+     * Credentials go only to the configured hosts, or to the base URL's origin by default. A client
+     * with auth but neither is rejected, so tokens can never follow a dynamic URL to another host.
+     */
+    private AuthBinding authBinding() {
+        if (state.auth == null) {
+            return null;
+        }
+        List<HostPattern> hosts = new ArrayList<>();
+        for (String host : state.authHosts) {
+            hosts.add(HostPattern.parse(host));
+        }
+        if (hosts.isEmpty()) {
+            if (state.baseUrl == null || UriTemplate.hasVariables(state.baseUrl)) {
+                throw new ReqHelmeConfigurationException("auth(provider) binds credentials to the base URL; set a "
+                        + "concrete base URL or list the allowed hosts with auth(provider, hosts...)");
+            }
+            URI base = URI.create(state.baseUrl);
+            int port = base.getPort() != -1 ? base.getPort() : "https".equalsIgnoreCase(base.getScheme()) ? 443 : 80;
+            hosts.add(HostPattern.parse(base.getScheme() + "://" + base.getHost() + ":" + port));
+        }
+        return new AuthBinding(state.auth, List.copyOf(hosts));
     }
 
     private List<RequestObserver> observers() {

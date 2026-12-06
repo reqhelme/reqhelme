@@ -103,6 +103,16 @@ public class ReqHelmeProperties {
 
         private RateLimit rateLimit = new RateLimit();
 
+        private Auth auth = new Auth();
+
+        public Auth getAuth() {
+            return auth;
+        }
+
+        public void setAuth(Auth auth) {
+            this.auth = auth;
+        }
+
         public Retry getRetry() {
             return retry;
         }
@@ -375,6 +385,149 @@ public class ReqHelmeProperties {
 
         public void setSlowThreshold(Duration slowThreshold) {
             this.slowThreshold = slowThreshold;
+        }
+    }
+
+    /**
+     * Authentication for one client. Use exactly one of {@code provider}, {@code bearer-token},
+     * {@code basic} or {@code oauth2}. Keep secrets in environment variables or a secret store and
+     * reference them with placeholders. Not allowed in {@code reqhelme.defaults}.
+     */
+    public static class Auth {
+
+        /** Name of an {@code AuthProvider} bean. */
+        private String provider;
+
+        private String bearerToken;
+
+        private Basic basic = new Basic();
+
+        private OAuth2 oauth2 = new OAuth2();
+
+        /** Hosts that receive the credentials; default is the client's base URL origin. */
+        private List<String> hosts;
+
+        public String getProvider() {
+            return provider;
+        }
+
+        public void setProvider(String provider) {
+            this.provider = provider;
+        }
+
+        public String getBearerToken() {
+            return bearerToken;
+        }
+
+        public void setBearerToken(String bearerToken) {
+            this.bearerToken = bearerToken;
+        }
+
+        public Basic getBasic() {
+            return basic;
+        }
+
+        public void setBasic(Basic basic) {
+            this.basic = basic;
+        }
+
+        public OAuth2 getOauth2() {
+            return oauth2;
+        }
+
+        public void setOauth2(OAuth2 oauth2) {
+            this.oauth2 = oauth2;
+        }
+
+        public List<String> getHosts() {
+            return hosts;
+        }
+
+        public void setHosts(List<String> hosts) {
+            this.hosts = hosts;
+        }
+
+        boolean isConfigured() {
+            return provider != null || bearerToken != null || basic.getUsername() != null
+                    || oauth2.getTokenUri() != null;
+        }
+    }
+
+    /** HTTP Basic credentials. */
+    public static class Basic {
+
+        private String username;
+
+        private String password;
+
+        public String getUsername() {
+            return username;
+        }
+
+        public void setUsername(String username) {
+            this.username = username;
+        }
+
+        public String getPassword() {
+            return password;
+        }
+
+        public void setPassword(String password) {
+            this.password = password;
+        }
+    }
+
+    /** OAuth 2.0 client credentials. Tokens are cached and refreshed automatically. */
+    public static class OAuth2 {
+
+        private String tokenUri;
+
+        private String clientId;
+
+        private String clientSecret;
+
+        private List<String> scopes;
+
+        private String audience;
+
+        public String getTokenUri() {
+            return tokenUri;
+        }
+
+        public void setTokenUri(String tokenUri) {
+            this.tokenUri = tokenUri;
+        }
+
+        public String getClientId() {
+            return clientId;
+        }
+
+        public void setClientId(String clientId) {
+            this.clientId = clientId;
+        }
+
+        public String getClientSecret() {
+            return clientSecret;
+        }
+
+        public void setClientSecret(String clientSecret) {
+            this.clientSecret = clientSecret;
+        }
+
+        public List<String> getScopes() {
+            return scopes;
+        }
+
+        public void setScopes(List<String> scopes) {
+            this.scopes = scopes;
+        }
+
+        public String getAudience() {
+            return audience;
+        }
+
+        public void setAudience(String audience) {
+            this.audience = audience;
         }
     }
 

@@ -1,5 +1,6 @@
 package io.github.reqhelme.client;
 
+import io.github.reqhelme.client.auth.AuthProvider;
 import io.github.reqhelme.client.convert.BodyConverter;
 import io.github.reqhelme.client.error.ExceptionMapper;
 import io.github.reqhelme.client.http.HttpMethod;
@@ -47,6 +48,8 @@ public interface RequestTemplate {
     RequestTemplate logging(LoggingOptions options);
 
     RequestTemplate retry(RetryPolicy policy);
+
+    RequestTemplate auth(AuthProvider provider);
 
     RequestTemplate recoveryBudget(Duration budget);
 

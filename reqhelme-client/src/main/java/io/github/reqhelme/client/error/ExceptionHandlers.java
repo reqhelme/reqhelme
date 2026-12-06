@@ -1,5 +1,6 @@
 package io.github.reqhelme.client.error;
 
+import io.github.reqhelme.client.http.HostPattern;
 import io.github.reqhelme.client.http.HttpMethod;
 import io.github.reqhelme.core.exception.ReqHelmeCancelledException;
 import io.github.reqhelme.core.exception.ReqHelmeConfigurationException;

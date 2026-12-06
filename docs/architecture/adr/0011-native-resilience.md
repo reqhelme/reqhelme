@@ -29,9 +29,16 @@ Status: accepted (Phase 6, first part)
   fallback may use the remaining time. A value produced after the total deadline is discarded and the
   original failure is thrown.
 
+## Added later
+
+- Per-attempt timeout (`RetryPolicy.attemptTimeout`): limits waiting for response headers in one
+  attempt, never beyond the total deadline. An attempt timeout is retryable when replay-safe.
+- Retry budget per client: each request deposits `budgetRatio` (default 0.2) tokens, each retry
+  withdraws one, plus `budgetMinPerSecond` (default 10). When it runs out, failures are returned
+  instead of retried.
+
 ## Not yet
 
-Retry budgets (cluster-wide retry amplification limits), per-attempt timeouts, releasing the
-admission permit during backoff, breaker state in summaries and the dashboard, the Resilience4j
+Releasing the admission permit during backoff, breaker state in summaries and the dashboard, the Resilience4j
 adapter, GET cache fallback (Phase 8), and reporting recovered results as `RECOVERED` in
 summaries.

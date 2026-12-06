@@ -1,9 +1,21 @@
 # Progress
 
+## 2026-12-07 — Batch 6: Phase 6 completion items and Phase 7 authentication (part 1)
+
+```text
+Phase / status: IN PROGRESS. Batch 5 builds (owner report). This batch is written, not yet built.
+Covered: per-attempt timeout (response headers), retry budget (20 % + 10/s by default), AuthProvider SPI
+         with credential host scoping, bearer/basic/API key, TokenCache (single-flight, background
+         refresh, version-safe invalidation, failure backoff, 401 replay once), OAuth2 client
+         credentials, JSON login endpoints, built-in JSON reader, reqhelme.clients.<name>.auth;
+         ADR-0012; HostPattern moved to the public http package.
+Next: Resilience4j adapter, Spring Security adapter and request signing, then Phase 8 caching.
+```
+
 ## 2026-12-07 — Batch 5: Observation bridge and Phase 6 resilience (part 1)
 
 ```text
-Phase / status: IN PROGRESS. Namespace migration builds (owner report). This batch is written, not yet built.
+Phase / status: builds (owner report, 2026-12-07).
 Covered: ObservationInterceptor (http.client.requests conventions, trace header propagation) wired in
          Spring Boot ahead of the plain timer; native retry (backoff + jitter, Retry-After, replay
          safety), circuit breaker (client or origin scope), rate limiter, typed fallbacks, recovery

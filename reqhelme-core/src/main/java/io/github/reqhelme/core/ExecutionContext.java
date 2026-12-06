@@ -47,6 +47,7 @@ public final class ExecutionContext {
     private long phaseStartNanos;
     private volatile int responseStatus = -1;
     private volatile Registration watchdog = Registration.NOOP;
+    private volatile Deadline attemptDeadline;
 
     private ExecutionContext(Deadline deadline, LifecycleListener listener, ExecutionPhase initialPhase) {
         this.requestId = ID_PREFIX + Long.toString(ID_SEQUENCE.incrementAndGet(), 36);
@@ -120,6 +121,30 @@ public final class ExecutionContext {
     /** Physical attempts made so far for this logical request. */
     public int attempts() {
         return attempts.get();
+    }
+
+    /** Limits the current attempt's wait for response headers; {@code null} removes the limit. */
+    public void attemptDeadline(Deadline deadline) {
+        this.attemptDeadline = deadline == null ? null : deadline.earliest(this.deadline);
+    }
+
+    /** Deadline for the current wait for response headers: the attempt deadline, never later than the total. */
+    public Deadline responseDeadline() {
+        Deadline attempt = attemptDeadline;
+        return attempt == null ? deadline : attempt;
+    }
+
+    /** Whether only the attempt deadline (not the total deadline) has expired. */
+    public boolean isAttemptExpired() {
+        Deadline attempt = attemptDeadline;
+        return attempt != null && attempt.isExpired() && !deadline.isExpired() && !cancellation.isCancelled();
+    }
+
+    /** Timeout of the current attempt; the logical request continues. */
+    public ReqHelmeTimeoutException attemptTimeout(Throwable cause) {
+        Deadline attempt = attemptDeadline;
+        return new ReqHelmeTimeoutException(TimeoutKind.ATTEMPT, attempt == null ? null : attempt.budget(), elapsed(),
+                requestId, phase, RemoteOutcome.UNKNOWN, cause);
     }
 
     /** Records the HTTP status once known (used for diagnostics of later failures). */

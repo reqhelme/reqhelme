@@ -180,7 +180,7 @@ public final class JdkHttpTransport implements HttpTransport {
             }
         });
         builder.method(request.method().name(), publisher(request.body(), context));
-        long remaining = context.deadline().remainingNanos();
+        long remaining = context.responseDeadline().remainingNanos();
         boolean bounded = remaining != Long.MAX_VALUE;
         if (bounded) {
             builder.timeout(Duration.ofNanos(Math.max(1L, remaining)));
@@ -192,9 +192,13 @@ public final class JdkHttpTransport implements HttpTransport {
         HttpResponse<Flow.Publisher<List<ByteBuffer>>> response;
         try {
             response = bounded
-                    ? future.get(Math.max(1L, context.deadline().remainingNanos()), TimeUnit.NANOSECONDS)
+                    ? future.get(Math.max(1L, context.responseDeadline().remainingNanos()), TimeUnit.NANOSECONDS)
                     : future.get();
         } catch (TimeoutException e) {
+            if (context.isAttemptExpired()) {
+                future.cancel(true);
+                throw context.attemptTimeout(e);
+            }
             context.cancellation().cancel(CancellationReason.DEADLINE);
             future.cancel(true);
             throw context.failureFor(e);
@@ -239,6 +243,9 @@ public final class JdkHttpTransport implements HttpTransport {
         if (cause instanceof HttpConnectTimeoutException) {
             return new ReqHelmeTimeoutException(TimeoutKind.CONNECT, connectTimeout, context.elapsed(), id,
                     context.phase(), RemoteOutcome.NOT_SENT, cause);
+        }
+        if (cause instanceof HttpTimeoutException && context.isAttemptExpired()) {
+            return context.attemptTimeout(cause);
         }
         if (cause instanceof HttpTimeoutException) {
             // the JDK request timeout equals the remaining total deadline

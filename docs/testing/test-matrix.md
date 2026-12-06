@@ -36,5 +36,7 @@ Status: **W** written, **R** run and passing, **P** planned.
 | Tracing | observation key values, trace header propagation | `ObservationInterceptorTest` | W |
 | Resilience | retries off by default, retry to success, exhaustion, POST not retried unless idempotent or Idempotency-Key, Retry-After limit, backoff never extends deadline, connect failure retried for POST, breaker opens and rejects unsent, 4xx does not open, rate limit rejection, fallback with original failure, recovery budget, overrun fallback discarded, cancellation never recovered | `ResilienceTest` | W |
 | Breaker/limiter units | threshold after minimum calls, half-open trials and close, failed trial reopens, ignored trial returns permit, concurrent trials bounded (20 reps), token bucket burst and spacing, backoff growth/cap | `CircuitBreakerAndRateLimiterTest` | W |
+| Authentication | host scoping and noAuth, base URL required, secrets never printed, 200 concurrent callers one acquisition, 401 invalidate + single replay, persistent 401 replayed once, failure backoff, refresh before expiry, OAuth2 client credentials, custom JSON login, token endpoint errors do not leak | `AuthTest` | W |
+| JSON reader | nested paths, escapes, malformed input not echoed, depth limit | `SimpleJsonTest` | W |
 | Stress | JCStress for Cancellation/limiter; JMH allocation per request | — | P |
 | All later phases | per master prompt section 10 | — | P |

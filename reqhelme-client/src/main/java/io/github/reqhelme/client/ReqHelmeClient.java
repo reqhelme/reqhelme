@@ -1,5 +1,6 @@
 package io.github.reqhelme.client;
 
+import io.github.reqhelme.client.auth.AuthProvider;
 import io.github.reqhelme.client.context.ContextPropagator;
 import io.github.reqhelme.client.convert.BodyConverter;
 import io.github.reqhelme.client.convert.TypeRef;
@@ -266,6 +267,15 @@ public interface ReqHelmeClient extends AutoCloseable {
         /** Client-side rate limit for all attempts of this client; {@code null} disables it. */
         Builder rateLimit(RateLimitPolicy policy);
 
+        /**
+         * Authenticates requests to the base URL's origin only. Requests to any other host (for
+         * example absolute URLs to third parties) are sent without these credentials.
+         */
+        Builder auth(AuthProvider provider);
+
+        /** Authenticates requests to these hosts or origins ({@code api.example.com}, {@code *.example.com}, {@code https://host:8443}). */
+        Builder auth(AuthProvider provider, String... hosts);
+
         /** Receives a summary of every completed request (metrics, custom sinks). */
         Builder observer(RequestObserver observer);
 
@@ -338,6 +348,12 @@ public interface ReqHelmeClient extends AutoCloseable {
 
         /** Runs this request in a configured resource group (pool, executor, limits). */
         S resourceGroup(String name);
+
+        /** Authenticates this request with the given provider, whatever its destination. */
+        S auth(AuthProvider provider);
+
+        /** Sends this request without the client's credentials. */
+        S noAuth();
 
         /** Retry policy for this request only. */
         S retry(RetryPolicy policy);

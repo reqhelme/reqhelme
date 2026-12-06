@@ -2,6 +2,7 @@ package io.github.reqhelme.client.internal;
 
 import io.github.reqhelme.client.ReqHelmeClient;
 import io.github.reqhelme.client.RequestTemplate;
+import io.github.reqhelme.client.auth.AuthProvider;
 import io.github.reqhelme.client.convert.BodyConverter;
 import io.github.reqhelme.client.error.ExceptionMapper;
 import io.github.reqhelme.client.http.HttpHeaders;
@@ -106,6 +107,12 @@ final class DefaultRequestTemplate implements RequestTemplate {
     public RequestTemplate retry(RetryPolicy policy) {
         Objects.requireNonNull(policy, "policy");
         return then(spec -> spec.retry(policy));
+    }
+
+    @Override
+    public RequestTemplate auth(AuthProvider provider) {
+        Objects.requireNonNull(provider, "provider");
+        return then(spec -> spec.auth(provider));
     }
 
     @Override

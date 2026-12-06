@@ -1,4 +1,4 @@
-package io.github.reqhelme.client.error;
+package io.github.reqhelme.client.http;
 
 import java.net.IDN;
 import java.net.URI;
@@ -9,7 +9,7 @@ import java.util.Locale;
  * trailing dot removed) and never by substring: {@code api.pay.com} does not match
  * {@code api.pay.com.evil.net}. {@code *.pay.com} matches subdomains only, on a label boundary.
  */
-final class HostPattern {
+public final class HostPattern {
 
     private final String raw;
     private final String scheme;
@@ -25,7 +25,7 @@ final class HostPattern {
         this.wildcard = wildcard;
     }
 
-    static HostPattern parse(String pattern) {
+    public static HostPattern parse(String pattern) {
         String value = pattern.trim();
         if (value.isEmpty()) {
             throw new IllegalArgumentException("Host pattern must not be empty");
@@ -49,7 +49,7 @@ final class HostPattern {
         return new HostPattern(value, null, normalize(value), -1, false);
     }
 
-    boolean matches(URI uri) {
+    public boolean matches(URI uri) {
         if (uri == null || uri.getHost() == null) {
             return false;
         }
@@ -67,15 +67,15 @@ final class HostPattern {
         return scheme.equals(targetScheme) && port == effectivePort(targetScheme, uri.getPort());
     }
 
-    boolean isExact() {
+    public boolean isExact() {
         return !wildcard;
     }
 
-    String key() {
+    public String key() {
         return scheme == null ? (wildcard ? "*." + host : host) : scheme + "://" + host + ":" + port;
     }
 
-    static String normalize(String host) {
+    public static String normalize(String host) {
         String h = host;
         if (h.startsWith("[") && h.endsWith("]")) {
             return h.toLowerCase(Locale.ROOT);

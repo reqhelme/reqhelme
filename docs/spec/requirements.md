@@ -33,9 +33,9 @@ Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
 | R05.2 | Resource groups (pool, executor, limits), resolver, global limiter | 4 | W | `ResourceGroup`, `AdmissionPermits` |
 | R05.2b | Per-origin limits, priority queues, adaptive concurrency | 4 | P | |
 | R05.3 | Single-flight dedup | 8 | P | |
-| R06 | Native retry, breaker, bulkhead, rate limiter, fallback; Resilience4j adapter | 6 | W: retry, breaker, rate limiter, typed fallback, recovery budget; P: retry budget, per-attempt timeout, Resilience4j | ADR-0011 |
+| R06 | Native retry, breaker, bulkhead, rate limiter, fallback; Resilience4j adapter | 6 | W: retry, retry budget, per-attempt timeout, breaker, rate limiter, typed fallback, recovery budget; P: Resilience4j | ADR-0011 |
 | R07 | GET-only cache and cache fallback with explicit TTL | 8 | P | |
-| R08 | Authentication and token lifecycle | 7 | P | |
+| R08 | Authentication and token lifecycle | 7 | W: providers, scoping, token cache, OAuth2 CC, custom JSON login, 401 replay; P: Spring Security adapter, HMAC signing, cert rotation, distributed tokens | ADR-0012 |
 | R09 | Remote async operations, reconciliation, idempotency | 12 | P | |
 | R10 | Lifecycle events, formats, masking, Micrometer/OTel | 5 | W: summaries, formats, redaction, Micrometer, Observation (tracing via Micrometer Tracing/OTel bridge); P: sampling, direct OTel without Micrometer | ADR-0009 |
 | R11 | Dashboard `/http-requests-info` | 10 | P | |

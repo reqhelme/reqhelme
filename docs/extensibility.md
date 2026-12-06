@@ -17,6 +17,8 @@ ReqHelme without forking it.
 | `ResourceGroupResolver` | `client` | shared | must be thread-safe | must not | per request without explicit group | runs before the deadline starts | unknown group fails the request | user-owned |
 | `RequestObserver` | `client.observe` | shared | must be thread-safe | must not | per completed request | after completion | exceptions are swallowed; never affect the request | user-owned |
 | `LifecycleListener` | `core.event` | shared | must be thread-safe | must not | per phase transition | synchronous | exceptions are swallowed | user-owned |
+| `AuthProvider` | `client.auth` | shared | must be thread-safe | may block within `context.deadline()` | per physical attempt | must respect the deadline | `AuthenticationException` prevents sending | user-owned |
+| `TokenSource` | `client.auth` | shared, wrapped by `TokenCache` | one call at a time per cache | yes, within the given deadline | per acquisition | given deadline | failure triggers failure backoff | user-owned |
 | `ApiVersionInserter` | `client` | shared | must be thread-safe | must not | per request | inside the deadline | propagates | user-owned |
 | `UriBuilderFactory` | `client.uri` | shared | must be thread-safe | must not | per request spec | before execution | propagates | user-owned |
 | `ReqHelmeClientCustomizer` (Spring) | `spring.boot` | startup | n/a | may | per managed builder | n/a | fails startup | Spring bean |

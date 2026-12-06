@@ -11,5 +11,7 @@ public enum TimeoutKind {
     /** Waiting for a concurrency/admission permit. */
     ADMISSION_QUEUE,
     /** Waiting for an executor to start the work. */
-    EXECUTOR_QUEUE
+    EXECUTOR_QUEUE,
+    /** One attempt waited too long for response headers; the logical request may still be retried. */
+    ATTEMPT
 }
