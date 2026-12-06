@@ -24,6 +24,6 @@ RestTemplate/RestClient/WebClient/Reactor underneath (ADR-0003), `master` branch
 
 | Topic | Notes | Recommendation |
 |---|---|---|
-| Canonical remote | Pushes currently go to `AbiyevKamil/reqhelme`; POM metadata points to `reqhelme/reqhelme`, which exists with one initial commit on `main` | Push `master` to the org repository and make it the default branch |
+| Default branch of the org repository | `master` is pushed to `reqhelme/reqhelme` (now `origin`); the old `main` only holds the initial LICENSE commit | Owner sets `master` as default in GitHub settings, then deletes `main` |
 | GitHub Pages URL | `reqhelme.github.io` is not live yet, so it is not in published metadata | Add once the site exists |
 | Recovery deadline beyond the total deadline | ANSWERS.md allows proposing a separate API | Not proposed; reserved budget covers the known cases |
