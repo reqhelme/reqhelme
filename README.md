@@ -93,9 +93,10 @@ The application's Jackson `JsonMapper` is reused automatically.
 | `reqhelme-openapi` | Mocks from OpenAPI/Swagger documents with request validation | test, jackson (YAML) |
 | `reqhelme-spring-boot-autoconfigure` | Properties, injectable builder, customizers, named clients | client, Spring Boot |
 | `reqhelme-spring-boot-starter` | One dependency for Boot apps | all of the above |
+| `reqhelme-dashboard` | Optional read-only diagnostics page at `/reqhelme` (Spring MVC) | autoconfigure, spring-webmvc |
 | `reqhelme-bom` | Version alignment | — |
 
-Resilience, auth, caching, mocking, observability, the dashboard and AI modules are planned; see
+Orchestration, remote operations, streaming and AI modules are planned; see
 the [roadmap](docs/roadmap.md).
 
 ## Building
@@ -117,7 +118,7 @@ Requires JDK 25.
 
 ## Dashboard access
 
-The diagnostics dashboard (planned for Phase 10) is off by default and served by your application
+The diagnostics dashboard (`reqhelme-dashboard`) is off by default and served by your application
 at `/reqhelme` when `reqhelme.dashboard.enabled=true`. ReqHelme does not add authentication to it:
 **restrict access at the network level** (firewall, ingress or reverse-proxy rules) so the path is
 reachable only from where you need it. A warning is logged at startup whenever it is enabled. It

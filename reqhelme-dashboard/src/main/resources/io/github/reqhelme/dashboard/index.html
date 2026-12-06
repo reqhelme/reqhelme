@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReqHelme diagnostics</title>
+<style>
+  :root { --bg:#fafafa; --fg:#1b1b1b; --muted:#666; --line:#ddd; --bad:#b3261e; --good:#1b6e3a; --warn:#8a5a00; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141414; --fg:#eee; --muted:#9a9a9a; --line:#333; --bad:#ff8a80; --good:#7bd88f; --warn:#ffcc66; } }
+  body { margin:0; padding:16px; font:14px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  h1 { font-size:18px; margin:0 0 4px; } h2 { font-size:15px; margin:24px 0 8px; }
+  .muted { color:var(--muted); } .bad { color:var(--bad); } .good { color:var(--good); } .warn { color:var(--warn); }
+  table { border-collapse:collapse; width:100%; } th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-weight:600; } td.num { text-align:right; font-variant-numeric:tabular-nums; }
+  tr.row { cursor:pointer; } tr.row:hover { background:rgba(127,127,127,.08); }
+  .wrap { overflow-x:auto; } pre { white-space:pre-wrap; word-break:break-word; background:rgba(127,127,127,.08); padding:8px; }
+  select, button { font:inherit; }
+</style>
+</head>
+<body>
+<h1>ReqHelme diagnostics</h1>
+<div class="muted" id="meta">Loading…</div>
+
+<h2>Endpoints</h2>
+<div class="wrap"><table id="series"><thead><tr>
+  <th>Client</th><th>Endpoint</th><th class="num">Requests</th><th class="num">p50 ms</th><th class="num">p95 ms</th>
+  <th class="num">p99 ms</th><th class="num">Retries</th><th class="num">Cache hits</th><th class="num">Recovered</th><th>Outcomes</th>
+</tr></thead><tbody></tbody></table></div>
+
+<h2>Recent requests
+  <select id="outcome"><option value="">all outcomes</option><option>SUCCESS</option><option>HTTP_ERROR</option>
+  <option>TIMEOUT</option><option>RECOVERED</option><option>CANCELLED</option><option>REJECTED</option><option>FAILED</option></select>
+</h2>
+<div class="wrap"><table id="requests"><thead><tr>
+  <th>Started</th><th>Client</th><th>Request</th><th class="num">Status</th><th>Outcome</th><th class="num">ms</th><th class="num">Attempts</th><th>Source</th>
+</tr></thead><tbody></tbody></table></div>
+<h2>Detail</h2>
+<pre id="detail" class="muted">Select a request.</pre>
+
+<script>
+(() => {
+  const base = location.pathname.replace(/\/$/, '');
+  const text = (tag, value, cls) => { const el = document.createElement(tag); el.textContent = value == null ? '' : String(value); if (cls) el.className = cls; return el; };
+  const outcomeClass = o => o === 'SUCCESS' ? 'good' : (o === 'RECOVERED' ? 'warn' : 'bad');
+  const get = path => fetch(base + path, { headers: { 'Accept': 'application/json' } }).then(r => r.ok ? r.json() : Promise.reject(r.status));
+
+  function renderOverview(o) {
+    document.getElementById('meta').textContent =
+      `${o.total.count} requests since ${o.startedAt} · ${o.retained}/${o.maxRetained} kept · ${o.dropped} dropped · this instance only`;
+    const body = document.querySelector('#series tbody'); body.replaceChildren();
+    for (const s of o.series) {
+      const tr = document.createElement('tr');
+      tr.append(text('td', s.client), text('td', s.endpoint), text('td', s.count, 'num'), text('td', s.p50Ms, 'num'),
+        text('td', s.p95Ms, 'num'), text('td', s.p99Ms, 'num'), text('td', s.retries, 'num'), text('td', s.cacheHits, 'num'),
+        text('td', s.recovered, 'num'), text('td', Object.entries(s.outcomes).map(([k, v]) => `${k} ${v}`).join(', ')));
+      body.append(tr);
+    }
+  }
+
+  function renderRequests(page) {
+    const body = document.querySelector('#requests tbody'); body.replaceChildren();
+    for (const r of page.items) {
+      const tr = document.createElement('tr'); tr.className = 'row';
+      tr.append(text('td', r.startedAt), text('td', r.client || ''), text('td', `${r.method} ${r.uri}`),
+        text('td', r.status == null ? '–' : r.status, 'num'), text('td', r.outcome, outcomeClass(r.outcome)),
+        text('td', r.elapsedMs, 'num'), text('td', r.attempts, 'num'), text('td', r.source));
+      tr.addEventListener('click', () => get('/api/requests/' + encodeURIComponent(r.requestId))
+        .then(d => { const pre = document.getElementById('detail'); pre.className = ''; pre.textContent = JSON.stringify(d, null, 2); }));
+      body.append(tr);
+    }
+  }
+
+  function refresh() {
+    if (document.visibilityState !== 'visible') return;
+    const outcome = document.getElementById('outcome').value;
+    get('/api/overview').then(renderOverview).catch(() => {});
+    get('/api/requests?size=50' + (outcome ? '&outcome=' + encodeURIComponent(outcome) : '')).then(renderRequests).catch(() => {});
+  }
+  document.getElementById('outcome').addEventListener('change', refresh);
+  document.addEventListener('visibilitychange', refresh);
+  refresh();
+  setInterval(refresh, 5000);
+})();
+</script>
+</body>
+</html>

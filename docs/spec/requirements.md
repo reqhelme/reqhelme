@@ -38,7 +38,7 @@ Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
 | R08 | Authentication and token lifecycle | 7 | W: providers, scoping, token cache, OAuth2 CC, custom JSON login, 401 replay; P: Spring Security adapter, HMAC signing, cert rotation, distributed tokens | ADR-0012 |
 | R09 | Remote async operations, reconciliation, idempotency | 12 | P | |
 | R10 | Lifecycle events, formats, masking, Micrometer/OTel | 5 | W: summaries, formats, redaction, Micrometer, Observation (tracing via Micrometer Tracing/OTel bridge); P: sampling, direct OTel without Micrometer | ADR-0009 |
-| R11 | Dashboard at `/reqhelme` (path `reqhelme.dashboard.path`, off by default, read-only, secured; supersedes `/http-requests-info` per `DASHBOARD_PROMPT.md`, no alias) | 10 | P | architecture.md "Dashboard endpoints" |
+| R11 | Dashboard at `/reqhelme` (path `reqhelme.dashboard.path`, off by default, read-only, no ReqHelme auth; supersedes `/http-requests-info` per `DASHBOARD_PROMPT.md`, no alias) | 10 | W | architecture.md "Dashboard endpoints" |
 | R12 | Mocking, OpenAPI, JUnit | 9 | W: in-memory MockHttp (stubs, sequences, delays, trickle, faults, verification, fail closed), OpenAPI 3 / Swagger 2 examples + generated responses + request validation, local-only $refs; P: embedded HTTP server mode, JUnit/Spring test annotations, response schema validation | README "Testing" |
 | R13 | Streaming (SSE/NDJSON), routing, governance | 13 | P (streaming upload W) | |
 | R14 | AI ecosystem | 14–15 | P | |
@@ -56,7 +56,7 @@ Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
 | R22 | Transport spike: JDK vs OkHttp vs Apache HC5 with capability matrix and benchmarks before choosing the default | 13 (before alpha) | P | ADR-0002 |
 | R06.F | Fallback at deadline: immediate/preloaded only; optional recovery budget reserved inside the total deadline | 6, 8 | W (cache fallback P in Phase 8) | ADR-0011 |
 | R23 | Independent consumer validation: `examples/` with reqhelme-demo-service (8080, starter from the local Maven repo, later Central) and downstream-test-service (8081, deterministic fault/auth/cache/async/streaming/AI endpoints), IntelliJ `.http` files + env, scenario catalog with feature combinations, automated end-to-end tests, local load tests, DX review, run configurations; not published | 16 | P | roadmap Phase 16 |
-| R24 | No Spring Security dependency or interference (enforcer ban); dashboard on the app server at `/reqhelme`, no ReqHelme auth, network-level restriction by the operator, startup warning + README note | 1, 10 | W (ban); P (dashboard) | ADR-0014 |
+| R24 | No Spring Security dependency or interference (enforcer ban); dashboard on the app server at `/reqhelme`, no ReqHelme auth, network-level restriction by the operator, startup warning + README note | 1, 10 | W | ADR-0014 |
 | R18 | Own pipeline, no RestTemplate/RestClient/WebClient underneath, no Reactor, pluggable transport, Spring reuse via adapters only | all | W | ADR-0003 |
 
 Acceptance criteria per area follow master prompt section 10 and `docs/testing/test-matrix.md`.

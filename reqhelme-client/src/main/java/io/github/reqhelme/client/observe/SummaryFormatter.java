@@ -254,7 +254,7 @@ public final class SummaryFormatter {
                     case '\r' -> sb.append("\\r");
                     case '\t' -> sb.append("\\t");
                     default -> {
-                        if (c < 0x20 || c == 0x2028 || c == 0x2029) {
+                        if (c < 0x20 || c == '<' || c == '>' || c == '&' || c == 0x2028 || c == 0x2029) {
                             sb.append(String.format(Locale.ROOT, "\\u%04x", (int) c));
                         } else {
                             sb.append(c);

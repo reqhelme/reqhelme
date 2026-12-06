@@ -1,5 +1,18 @@
 # Progress
 
+## 2026-12-07 — Batch 9: Phase 10 dashboard
+
+```text
+Phase / status: IN PROGRESS. Written, not yet built.
+Covered: reqhelme-dashboard (Spring MVC router functions): page + read-only JSON API at /reqhelme
+         (overview, paginated/filtered requests, request detail, redacted config), bounded retention
+         and series cardinality, max age, escaped output, CSP/nosniff/no-store, path conflict check
+         at startup, startup warning about network-level access; no auth, filters or security beans.
+         JSON log format now also escapes <, > and &.
+Not covered: WebFlux variant, warning-capture and context-path tests.
+Next: Phase 11 orchestration.
+```
+
 ## 2026-12-07 — Batch 8: Phase 9 mocking and contracts
 
 ```text

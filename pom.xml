@@ -57,6 +57,7 @@
         <module>reqhelme-openapi</module>
         <module>reqhelme-spring-boot-autoconfigure</module>
         <module>reqhelme-spring-boot-starter</module>
+        <module>reqhelme-dashboard</module>
     </modules>
 
     <properties>

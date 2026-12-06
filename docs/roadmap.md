@@ -16,7 +16,7 @@ security review, and a report in `progress.md`.
 | 7 | Authentication | providers, token cache, OAuth2, custom login written; Spring Security adapter and signing pending |
 | 8 | GET cache and dedup | written (revalidation and cache adapters pending) |
 | 9 | Mocking and contracts | MockHttp and OpenAPI mock written; embedded server mode and test annotations pending |
-| 10 | Dashboard (public beta gate): `/reqhelme`, read-only, redacted, startup warning about network-level access, README note, path conflict detection | — |
+| 10 | Dashboard (public beta gate): `/reqhelme`, read-only, redacted, startup warning about network-level access, README note, path conflict detection | written (WebFlux variant and context-path test pending) |
 | 11 | Orchestration | — |
 | 12 | Remote operations and idempotency | — |
 | 13 | Streaming and advanced routing | — |
