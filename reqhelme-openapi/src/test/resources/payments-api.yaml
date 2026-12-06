@@ -1,0 +1,66 @@
+openapi: 3.0.3
+info:
+  title: Payments API (test fixture)
+  version: 1.0.0
+servers:
+  - url: https://payments.example.com/api
+paths:
+  /payments/{id}:
+    get:
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: A payment
+          content:
+            application/json:
+              example:
+                id: p-1
+                amount: 12.5
+                status: SETTLED
+  /payments:
+    post:
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+components:
+  schemas:
+    PaymentRequest:
+      type: object
+      properties:
+        amount:
+          type: number
+    Payment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        amount:
+          type: number
+        status:
+          type: string
+          enum: [PENDING, SETTLED]
+        createdAt:
+          type: string
+          format: date-time

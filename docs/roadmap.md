@@ -15,7 +15,7 @@ security review, and a report in `progress.md`.
 | 6 | Resilience (native + Resilience4j adapter) | native resilience written; Resilience4j adapter pending |
 | 7 | Authentication | providers, token cache, OAuth2, custom login written; Spring Security adapter and signing pending |
 | 8 | GET cache and dedup | written (revalidation and cache adapters pending) |
-| 9 | Mocking and contracts | — |
+| 9 | Mocking and contracts | MockHttp and OpenAPI mock written; embedded server mode and test annotations pending |
 | 10 | Dashboard (public beta gate): `/reqhelme`, read-only, redacted, startup warning about network-level access, README note, path conflict detection | — |
 | 11 | Orchestration | — |
 | 12 | Remote operations and idempotency | — |

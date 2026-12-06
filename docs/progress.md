@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-12-07 — Batch 8: Phase 9 mocking and contracts
+
+```text
+Phase / status: IN PROGRESS. Written, not yet built.
+Covered: reqhelme-test (MockHttp transport: stubs, sequences, delays, trickle, faults, verification,
+         fail-closed mismatches), reqhelme-openapi (OpenAPI 3 / Swagger 2 stubs from examples or schemas,
+         request validation, local-only $refs); magic strings replaced by constants across the client.
+Next: Phase 10 dashboard.
+```
+
 ## 2026-12-07 — Batch 7: Phase 8 caching and deduplication
 
 ```text

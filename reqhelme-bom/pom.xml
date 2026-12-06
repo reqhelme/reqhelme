@@ -61,6 +61,16 @@
             </dependency>
             <dependency>
                 <groupId>io.github.reqhelme</groupId>
+                <artifactId>reqhelme-test</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.reqhelme</groupId>
+                <artifactId>reqhelme-openapi</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.reqhelme</groupId>
                 <artifactId>reqhelme-spring-boot-autoconfigure</artifactId>
                 <version>${project.version}</version>
             </dependency>

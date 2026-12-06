@@ -42,6 +42,8 @@ Status: **W** written, **R** run and passing, **P** planned.
 | Dedup | 50 concurrent identical GETs -> 1 call, independent waiter deadlines, cancelling a waiter keeps the shared call | `CachingTest` | W |
 | Dependency isolation | build fails if Spring Security appears in any module (enforcer) | `pom.xml` enforcer | W |
 | Dashboard (Phase 10) | startup warning, path customization, context path, path conflict, redaction, read-only, works with and without Spring Security | — | P |
+| Mocking | template/query/header matching and precedence, fail-closed mismatch, sequences with retry, refused/hang/5xx faults, delay and trickle bounded by deadline, recording after auth/interceptors | `MockHttpTest` | W |
+| OpenAPI | examples and schema-generated responses, base path from servers, required header violation -> 400 + recorded, remote $ref rejected | `OpenApiMockTest` | W |
 | Stress | JCStress for Cancellation/limiter; JMH allocation per request | — | P |
 | All later phases | per master prompt section 10 | — | P |
 | End-to-end (Phase 16) | every implemented feature and the combinations in TEST_PROMPT.md §11, run against `examples/` apps on real sockets; automated vs manual vs untested reported separately | `examples/` | P |

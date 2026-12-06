@@ -89,6 +89,8 @@ The application's Jackson `JsonMapper` is reused automatically.
 | `reqhelme-client` | Fluent API, converters, transport SPI, JDK `HttpClient` transport | core |
 | `reqhelme-jackson` | Jackson 3 JSON converter | client, jackson-databind |
 | `reqhelme-micrometer` | Request timers for an existing `MeterRegistry` | client, micrometer-core |
+| `reqhelme-test` | In-memory mock transport for tests (stubs, faults, verification) | client |
+| `reqhelme-openapi` | Mocks from OpenAPI/Swagger documents with request validation | test, jackson (YAML) |
 | `reqhelme-spring-boot-autoconfigure` | Properties, injectable builder, customizers, named clients | client, Spring Boot |
 | `reqhelme-spring-boot-starter` | One dependency for Boot apps | all of the above |
 | `reqhelme-bom` | Version alignment | — |
