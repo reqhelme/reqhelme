@@ -23,6 +23,10 @@
 | Max response body | no limit | per pool | `TransportOptions.DEFAULTS` |
 | Logging | off; `.logging()` = TABLE, BASIC detail, all requests | per client / request | `LoggingOptions.defaults()` |
 | Metrics | off; on in Spring Boot when exactly one `MeterRegistry` exists | per client | `MicrometerObserver` |
+| Retry | off; `.retry()` = 3 attempts, 200 ms doubling to 2 s, ±50 % jitter, 429/502/503/504 + transport failures, Retry-After up to 30 s | per client / request | `RetryPolicy.defaults()` |
+| Circuit breaker | off; `.circuitBreaker()` = 50 % of last 100 (min 20), open 30 s, 5 trials, per client | per client | `CircuitBreakerPolicy.defaults()` |
+| Rate limit | off; no default quota | per client | `RateLimitPolicy` |
+| Fallback | none (failures throw) | per call | `bodyOrElse` |
 | Redirects | not followed; `standard()` = 5 hops, cross-origin with credential stripping, no https->http, safe methods only | per client | `RedirectPolicy` |
 
 Global (process-wide) concurrency limits, named pools, retry, breaker, cache, auth, logging and
@@ -39,7 +43,9 @@ Spring Boot precedence is in ADR-0007. Properties under `reqhelme.defaults.*` an
 `max-concurrent-requests`, `max-queued-requests`, `http2`, `max-response-body-size`, `headers.*`,
 `json-mapper` (bean), `executor` (bean), `ssl.{bundle,verify-certificates,verify-hostname,protocols}`,
 `proxy.{host,port,direct}`, `redirects.{follow,max-redirects,allow-cross-origin,allow-https-to-http,follow-unsafe-methods}`,
-`logging.{enabled,format,detail,slow-threshold}`.
+`logging.{enabled,format,detail,slow-threshold}`, `retry.{enabled,max-attempts,initial-backoff,max-backoff}`,
+`circuit-breaker.{enabled,failure-rate-threshold,window-size,minimum-calls,open-duration,half-open-calls,scope}`,
+`rate-limit.{permits,period}`.
 
 ## API sketch
 

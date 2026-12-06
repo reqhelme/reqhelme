@@ -1,10 +1,21 @@
 # Progress
 
+## 2026-12-07 — Batch 5: Observation bridge and Phase 6 resilience (part 1)
+
+```text
+Phase / status: IN PROGRESS. Namespace migration builds (owner report). This batch is written, not yet built.
+Covered: ObservationInterceptor (http.client.requests conventions, trace header propagation) wired in
+         Spring Boot ahead of the plain timer; native retry (backoff + jitter, Retry-After, replay
+         safety), circuit breaker (client or origin scope), rate limiter, typed fallbacks, recovery
+         budget inside the total deadline, attempts in summaries; reqhelme.*.retry / circuit-breaker /
+         rate-limit properties; ADR-0011.
+Next: retry budget and per-attempt timeout, Resilience4j adapter, then Phase 7 authentication.
+```
+
 ## 2026-12-07 — ANSWERS.md integration
 
 ```text
-Phase / status: active phase is 05 (observability part 1 done) with Phase 06 next.
-Batch 3 (observability) builds (owner report). This batch is written, not yet built.
+Phase / status: builds (owner report, 2026-12-07).
 Done: namespace migrated to io.github.reqhelme (POMs, packages, ServiceLoader file, auto-configuration
       imports, module names, docs); POM metadata, SCM and a Central Portal release profile
       (sources, javadoc, SBOM, GPG, autoPublish=false); BOM publishing profile; DCO, CONTRIBUTING,

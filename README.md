@@ -75,7 +75,8 @@ The application's Jackson `JsonMapper` is reused automatically.
 | Workloads | Resource groups with their own connection pool, executor and limits; process-wide admission limit. |
 | Transport security | Secure TLS by default; trust/key stores, mTLS, pins, SSL bundles; independent certificate and hostname verification switches; proxies; redirect policy with credential stripping; response size limit. Equal settings share one pool. |
 | Context | Context propagation (ThreadLocal, MDC) into async calls; opt-in `RequestResult` that never throws. |
-| Observability | `.logging()` with table/tree/compact/JSON output and mandatory secret redaction; `RequestObserver` SPI; Micrometer timers. |
+| Observability | `.logging()` with table/tree/compact/JSON output and mandatory secret redaction; `RequestObserver` SPI; Micrometer timers and Observation (tracing). |
+| Resilience | Built-in retry with replay-safety rules, circuit breaker, rate limiter, typed fallbacks and recovery budgets, all inside the deadline. |
 | RestClient parity | URI templates, headers, cookies, API versioning, interceptors, initializers, status handlers, `exchange`, `toEntity`, buffering. See [the parity matrix](docs/spec/restclient-parity.md). |
 
 ## Modules

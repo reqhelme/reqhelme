@@ -1,6 +1,7 @@
 package io.github.reqhelme.spring.boot;
 
 import io.github.reqhelme.client.observe.LogFormat;
+import io.github.reqhelme.client.resilience.CircuitBreakerPolicy;
 import io.github.reqhelme.client.observe.LoggingOptions;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.unit.DataSize;
@@ -95,6 +96,36 @@ public class ReqHelmeProperties {
         private Redirects redirects = new Redirects();
 
         private Logging logging = new Logging();
+
+        private Retry retry = new Retry();
+
+        private CircuitBreaker circuitBreaker = new CircuitBreaker();
+
+        private RateLimit rateLimit = new RateLimit();
+
+        public Retry getRetry() {
+            return retry;
+        }
+
+        public void setRetry(Retry retry) {
+            this.retry = retry;
+        }
+
+        public CircuitBreaker getCircuitBreaker() {
+            return circuitBreaker;
+        }
+
+        public void setCircuitBreaker(CircuitBreaker circuitBreaker) {
+            this.circuitBreaker = circuitBreaker;
+        }
+
+        public RateLimit getRateLimit() {
+            return rateLimit;
+        }
+
+        public void setRateLimit(RateLimit rateLimit) {
+            this.rateLimit = rateLimit;
+        }
 
         public Logging getLogging() {
             return logging;
@@ -344,6 +375,154 @@ public class ReqHelmeProperties {
 
         public void setSlowThreshold(Duration slowThreshold) {
             this.slowThreshold = slowThreshold;
+        }
+    }
+
+    /** Retries; off unless enabled. Unsafe requests are only retried when they provably were not sent. */
+    public static class Retry {
+
+        private Boolean enabled;
+
+        /** Total attempts including the first. */
+        private Integer maxAttempts;
+
+        private Duration initialBackoff;
+
+        private Duration maxBackoff;
+
+        public Boolean getEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(Boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public Integer getMaxAttempts() {
+            return maxAttempts;
+        }
+
+        public void setMaxAttempts(Integer maxAttempts) {
+            this.maxAttempts = maxAttempts;
+        }
+
+        public Duration getInitialBackoff() {
+            return initialBackoff;
+        }
+
+        public void setInitialBackoff(Duration initialBackoff) {
+            this.initialBackoff = initialBackoff;
+        }
+
+        public Duration getMaxBackoff() {
+            return maxBackoff;
+        }
+
+        public void setMaxBackoff(Duration maxBackoff) {
+            this.maxBackoff = maxBackoff;
+        }
+    }
+
+    /** Circuit breaker; off unless enabled. */
+    public static class CircuitBreaker {
+
+        private Boolean enabled;
+
+        /** Percent of failed calls that opens the breaker. */
+        private Integer failureRateThreshold;
+
+        /** Recent calls considered. */
+        private Integer windowSize;
+
+        /** Calls needed before the failure rate is evaluated. */
+        private Integer minimumCalls;
+
+        private Duration openDuration;
+
+        /** Trial calls while half-open. */
+        private Integer halfOpenCalls;
+
+        /** client (default) or origin. */
+        private CircuitBreakerPolicy.Scope scope;
+
+        public Boolean getEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(Boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public Integer getFailureRateThreshold() {
+            return failureRateThreshold;
+        }
+
+        public void setFailureRateThreshold(Integer failureRateThreshold) {
+            this.failureRateThreshold = failureRateThreshold;
+        }
+
+        public Integer getWindowSize() {
+            return windowSize;
+        }
+
+        public void setWindowSize(Integer windowSize) {
+            this.windowSize = windowSize;
+        }
+
+        public Integer getMinimumCalls() {
+            return minimumCalls;
+        }
+
+        public void setMinimumCalls(Integer minimumCalls) {
+            this.minimumCalls = minimumCalls;
+        }
+
+        public Duration getOpenDuration() {
+            return openDuration;
+        }
+
+        public void setOpenDuration(Duration openDuration) {
+            this.openDuration = openDuration;
+        }
+
+        public Integer getHalfOpenCalls() {
+            return halfOpenCalls;
+        }
+
+        public void setHalfOpenCalls(Integer halfOpenCalls) {
+            this.halfOpenCalls = halfOpenCalls;
+        }
+
+        public CircuitBreakerPolicy.Scope getScope() {
+            return scope;
+        }
+
+        public void setScope(CircuitBreakerPolicy.Scope scope) {
+            this.scope = scope;
+        }
+    }
+
+    /** Client-side rate limit; off unless both values are set. */
+    public static class RateLimit {
+
+        private Integer permits;
+
+        private Duration period;
+
+        public Integer getPermits() {
+            return permits;
+        }
+
+        public void setPermits(Integer permits) {
+            this.permits = permits;
+        }
+
+        public Duration getPeriod() {
+            return period;
+        }
+
+        public void setPeriod(Duration period) {
+            this.period = period;
         }
     }
 

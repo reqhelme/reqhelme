@@ -29,13 +29,14 @@ import java.util.Map;
  * @param startedAt       wall-clock start (display only; durations are monotonic)
  * @param elapsed         total elapsed time
  * @param phases          measured phase durations; phases that did not run are absent
+ * @param attempts        physical attempts (1 without retries; 0 if nothing was sent)
  * @param requestHeaders  redacted request headers, or {@code null} unless requested
  * @param responseHeaders redacted response headers, or {@code null} unless requested
  */
 public record RequestSummary(String requestId, String clientName, String resourceGroup, HttpMethod method, String uri,
                              String uriTemplate, int status, Outcome outcome, RemoteOutcome remoteOutcome,
                              Failure failure, Instant startedAt, Duration elapsed,
-                             Map<ExecutionPhase, Duration> phases, HttpHeaders requestHeaders,
+                             Map<ExecutionPhase, Duration> phases, int attempts, HttpHeaders requestHeaders,
                              HttpHeaders responseHeaders) {
 
     /** Caller-side outcome. */

@@ -3,6 +3,9 @@ package io.github.reqhelme.spring.boot;
 import io.github.reqhelme.client.RedirectPolicy;
 import io.github.reqhelme.client.ReqHelmeClient;
 import io.github.reqhelme.client.observe.LoggingOptions;
+import io.github.reqhelme.client.resilience.CircuitBreakerPolicy;
+import io.github.reqhelme.client.resilience.RateLimitPolicy;
+import io.github.reqhelme.client.resilience.RetryPolicy;
 import io.github.reqhelme.client.transport.ProxySettings;
 import io.github.reqhelme.core.exception.ReqHelmeConfigurationException;
 import org.springframework.beans.BeansException;
@@ -12,6 +15,7 @@ import org.springframework.boot.ssl.SslBundles;
 import org.springframework.util.ClassUtils;
 
 import javax.net.ssl.SSLContext;
+import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -83,6 +87,9 @@ final class ClientPropertiesApplier {
         b = proxy(b, properties.getProxy(), path + ".proxy");
         b = redirects(b, properties.getRedirects(), parent == null ? null : parent.getRedirects());
         b = logging(b, properties.getLogging(), parent == null ? null : parent.getLogging());
+        b = retry(b, properties.getRetry(), parent == null ? null : parent.getRetry());
+        b = circuitBreaker(b, properties.getCircuitBreaker(), parent == null ? null : parent.getCircuitBreaker());
+        b = rateLimit(b, properties.getRateLimit(), parent == null ? null : parent.getRateLimit(), path);
         return b;
     }
 
@@ -185,6 +192,63 @@ final class ClientPropertiesApplier {
                 .detail(first(own.getDetail(), parent == null ? null : parent.getDetail(), defaults.detail()))
                 .slowThreshold(first(own.getSlowThreshold(), parent == null ? null : parent.getSlowThreshold(),
                         null)));
+    }
+
+    private static ReqHelmeClient.Builder retry(ReqHelmeClient.Builder builder, ReqHelmeProperties.Retry own,
+                                                ReqHelmeProperties.Retry parent) {
+        if (own == null || (own.getEnabled() == null && own.getMaxAttempts() == null
+                && own.getInitialBackoff() == null && own.getMaxBackoff() == null)) {
+            return builder;
+        }
+        if (!first(own.getEnabled(), parent == null ? null : parent.getEnabled(), false)) {
+            return builder.retry(RetryPolicy.NONE);
+        }
+        RetryPolicy defaults = RetryPolicy.defaults();
+        return builder.retry(defaults
+                .maxAttempts(first(own.getMaxAttempts(), parent == null ? null : parent.getMaxAttempts(),
+                        defaults.maxAttempts()))
+                .backoff(first(own.getInitialBackoff(), parent == null ? null : parent.getInitialBackoff(),
+                                defaults.initialBackoff()), defaults.multiplier(),
+                        first(own.getMaxBackoff(), parent == null ? null : parent.getMaxBackoff(),
+                                defaults.maxBackoff())));
+    }
+
+    private static ReqHelmeClient.Builder circuitBreaker(ReqHelmeClient.Builder builder,
+                                                         ReqHelmeProperties.CircuitBreaker own,
+                                                         ReqHelmeProperties.CircuitBreaker parent) {
+        if (own == null || (own.getEnabled() == null && own.getFailureRateThreshold() == null
+                && own.getWindowSize() == null && own.getMinimumCalls() == null && own.getOpenDuration() == null
+                && own.getHalfOpenCalls() == null && own.getScope() == null)) {
+            return builder;
+        }
+        if (!first(own.getEnabled(), parent == null ? null : parent.getEnabled(), false)) {
+            return builder.circuitBreaker(null);
+        }
+        CircuitBreakerPolicy d = CircuitBreakerPolicy.defaults();
+        return builder.circuitBreaker(d
+                .failureRateThreshold(first(own.getFailureRateThreshold(),
+                        parent == null ? null : parent.getFailureRateThreshold(), d.failureRateThreshold()))
+                .window(first(own.getWindowSize(), parent == null ? null : parent.getWindowSize(), d.windowSize()),
+                        first(own.getMinimumCalls(), parent == null ? null : parent.getMinimumCalls(),
+                                d.minimumCalls()))
+                .openDuration(first(own.getOpenDuration(), parent == null ? null : parent.getOpenDuration(),
+                        d.openDuration()))
+                .halfOpenCalls(first(own.getHalfOpenCalls(), parent == null ? null : parent.getHalfOpenCalls(),
+                        d.halfOpenCalls()))
+                .scope(first(own.getScope(), parent == null ? null : parent.getScope(), d.scope())));
+    }
+
+    private static ReqHelmeClient.Builder rateLimit(ReqHelmeClient.Builder builder, ReqHelmeProperties.RateLimit own,
+                                                    ReqHelmeProperties.RateLimit parent, String path) {
+        if (own == null || (own.getPermits() == null && own.getPeriod() == null)) {
+            return builder;
+        }
+        Integer permits = first(own.getPermits(), parent == null ? null : parent.getPermits(), null);
+        Duration period = first(own.getPeriod(), parent == null ? null : parent.getPeriod(), null);
+        if (permits == null || period == null) {
+            throw new ReqHelmeConfigurationException(path + ".rate-limit needs both permits and period");
+        }
+        return builder.rateLimit(RateLimitPolicy.of(permits, period));
     }
 
     private static <T> T first(T own, T parent, T fallback) {

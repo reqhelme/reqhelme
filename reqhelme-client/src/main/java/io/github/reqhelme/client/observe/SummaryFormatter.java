@@ -29,6 +29,9 @@ public final class SummaryFormatter {
         sb.append("reqhelme ").append(s.requestId()).append(' ').append(s.method()).append(' ').append(s.uri())
                 .append(' ').append(s.status() < 0 ? "-" : Integer.toString(s.status())).append(' ').append(s.outcome())
                 .append(' ').append(millis(s.elapsed())).append("ms");
+        if (s.attempts() > 1) {
+            sb.append(" attempts=").append(s.attempts());
+        }
         if (!s.phases().isEmpty()) {
             sb.append(" [");
             Iterator<Map.Entry<ExecutionPhase, Duration>> it = s.phases().entrySet().iterator();
@@ -59,7 +62,11 @@ public final class SummaryFormatter {
         sb.append('\n').append("  ").append(s.method()).append(' ').append(s.uri()).append("  -> ")
                 .append(s.status() < 0 ? "no response" : Integer.toString(s.status())).append("  ").append(s.outcome())
                 .append("  remote=").append(s.remoteOutcome()).append("  total ").append(millis(s.elapsed()))
-                .append(" ms\n");
+                .append(" ms");
+        if (s.attempts() > 1) {
+            sb.append("  attempts ").append(s.attempts());
+        }
+        sb.append('\n');
         ExecutionPhase slowest = s.slowestPhase();
         sb.append(String.format(Locale.ROOT, "  %-16s %12s%n", "phase", "duration"));
         for (Map.Entry<ExecutionPhase, Duration> e : s.phases().entrySet()) {
@@ -119,6 +126,7 @@ public final class SummaryFormatter {
         j.field("remoteOutcome", s.remoteOutcome().name());
         j.field("startedAt", s.startedAt().toString());
         j.raw("elapsedMs", millis(s.elapsed()));
+        j.number("attempts", s.attempts());
         j.key("phasesMs");
         j.open();
         for (Map.Entry<ExecutionPhase, Duration> e : s.phases().entrySet()) {

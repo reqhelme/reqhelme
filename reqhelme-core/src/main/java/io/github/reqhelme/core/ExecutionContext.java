@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -40,6 +41,7 @@ public final class ExecutionContext {
     private final LifecycleListener listener;
     private final long[] phaseNanos = new long[PHASES.length];
     private final AtomicBoolean completed = new AtomicBoolean();
+    private final AtomicInteger attempts = new AtomicInteger();
 
     private volatile ExecutionPhase phase;
     private long phaseStartNanos;
@@ -108,6 +110,16 @@ public final class ExecutionContext {
 
     public boolean isCompleted() {
         return completed.get();
+    }
+
+    /** Starts a new physical attempt (first send, retry, ...) and returns its 1-based number. */
+    public int nextAttempt() {
+        return attempts.incrementAndGet();
+    }
+
+    /** Physical attempts made so far for this logical request. */
+    public int attempts() {
+        return attempts.get();
     }
 
     /** Records the HTTP status once known (used for diagnostics of later failures). */

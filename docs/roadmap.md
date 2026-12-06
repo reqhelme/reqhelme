@@ -11,8 +11,8 @@ security review, and a report in `progress.md`.
 | 2b | Remaining parity: multipart, native request hook, path/media-type version inserters | written (native hook pending) |
 | 3 | Execution engine: outcome model, advice events, MDC/context propagation | scopes, propagation, RequestResult written; business classifiers pending |
 | 4 | Pools and resource groups, global/origin admission, priority | groups, global limiter, pool sharing written; origin limits and priority pending |
-| 5 | Observability and Spring Boot 4 starter (converter and JsonMapper reuse, properties) | starter, configuration, logging and Micrometer written; OTel/Observation pending |
-| 6 | Resilience (native + Resilience4j adapter) | — |
+| 5 | Observability and Spring Boot 4 starter (converter and JsonMapper reuse, properties) | done except sampling and Spring converter/interceptor adapters |
+| 6 | Resilience (native + Resilience4j adapter) | retry, breaker, rate limit, fallback, recovery budget written; retry budget and Resilience4j pending |
 | 7 | Authentication | — |
 | 8 | GET cache and dedup | — |
 | 9 | Mocking and contracts | — |

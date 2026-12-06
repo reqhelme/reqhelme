@@ -33,11 +33,11 @@ Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
 | R05.2 | Resource groups (pool, executor, limits), resolver, global limiter | 4 | W | `ResourceGroup`, `AdmissionPermits` |
 | R05.2b | Per-origin limits, priority queues, adaptive concurrency | 4 | P | |
 | R05.3 | Single-flight dedup | 8 | P | |
-| R06 | Native retry, breaker, bulkhead, rate limiter, fallback; Resilience4j adapter | 6 | P | |
+| R06 | Native retry, breaker, bulkhead, rate limiter, fallback; Resilience4j adapter | 6 | W: retry, breaker, rate limiter, typed fallback, recovery budget; P: retry budget, per-attempt timeout, Resilience4j | ADR-0011 |
 | R07 | GET-only cache and cache fallback with explicit TTL | 8 | P | |
 | R08 | Authentication and token lifecycle | 7 | P | |
 | R09 | Remote async operations, reconciliation, idempotency | 12 | P | |
-| R10 | Lifecycle events, formats, masking, Micrometer/OTel | 5 | W: summaries, formats, redaction, Micrometer; P: OTel, Observation, sampling | ADR-0009 |
+| R10 | Lifecycle events, formats, masking, Micrometer/OTel | 5 | W: summaries, formats, redaction, Micrometer, Observation (tracing via Micrometer Tracing/OTel bridge); P: sampling, direct OTel without Micrometer | ADR-0009 |
 | R11 | Dashboard `/http-requests-info` | 10 | P | |
 | R12 | Mocking, OpenAPI, JUnit | 9 | P | |
 | R13 | Streaming (SSE/NDJSON), routing, governance | 13 | P (streaming upload W) | |
@@ -54,7 +54,7 @@ Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
 | R16.R | Restored extensibility sections 8-18 (reuse, typed provider config, ownership, failure isolation, performance, extension observability, compatibility, third-party ecosystem) | all | partial; gaps in `docs/extensibility.md` | `docs/extensibility.md` |
 | R21 | Identity `io.github.reqhelme`, Central Portal publishing (signed, sources, javadoc, SBOM, manual publish), DCO, repository hygiene | 16 (infra now) | W | ADR-0010 |
 | R22 | Transport spike: JDK vs OkHttp vs Apache HC5 with capability matrix and benchmarks before choosing the default | 13 (before alpha) | P | ADR-0002 |
-| R06.F | Fallback at deadline: immediate/preloaded only; optional recovery budget reserved inside the total deadline | 6, 8 | P | open-questions #3 |
+| R06.F | Fallback at deadline: immediate/preloaded only; optional recovery budget reserved inside the total deadline | 6, 8 | W (cache fallback P in Phase 8) | ADR-0011 |
 | R18 | Own pipeline, no RestTemplate/RestClient/WebClient underneath, no Reactor, pluggable transport, Spring reuse via adapters only | all | W | ADR-0003 |
 
 Acceptance criteria per area follow master prompt section 10 and `docs/testing/test-matrix.md`.

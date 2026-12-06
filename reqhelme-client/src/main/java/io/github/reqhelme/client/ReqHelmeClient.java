@@ -16,6 +16,9 @@ import io.github.reqhelme.client.http.StreamingBody;
 import io.github.reqhelme.client.interceptor.ClientInterceptor;
 import io.github.reqhelme.client.observe.LoggingOptions;
 import io.github.reqhelme.client.observe.RequestObserver;
+import io.github.reqhelme.client.resilience.CircuitBreakerPolicy;
+import io.github.reqhelme.client.resilience.RateLimitPolicy;
+import io.github.reqhelme.client.resilience.RetryPolicy;
 import io.github.reqhelme.client.interceptor.ClientRequestInitializer;
 import io.github.reqhelme.client.internal.DefaultClientBuilder;
 import io.github.reqhelme.client.transport.HttpTransport;
@@ -248,6 +251,21 @@ public interface ReqHelmeClient extends AutoCloseable {
          */
         Builder globalLimiter(ConcurrencyLimiter limiter);
 
+        /** Retries with the conservative defaults of {@link RetryPolicy#defaults()}. */
+        Builder retry();
+
+        /** Retry policy for all requests of this client; {@code null} or {@link RetryPolicy#NONE} disables retries. */
+        Builder retry(RetryPolicy policy);
+
+        /** Circuit breaker with {@link CircuitBreakerPolicy#defaults()}. */
+        Builder circuitBreaker();
+
+        /** Circuit breaker policy; {@code null} disables it. */
+        Builder circuitBreaker(CircuitBreakerPolicy policy);
+
+        /** Client-side rate limit for all attempts of this client; {@code null} disables it. */
+        Builder rateLimit(RateLimitPolicy policy);
+
         /** Receives a summary of every completed request (metrics, custom sinks). */
         Builder observer(RequestObserver observer);
 
@@ -320,6 +338,21 @@ public interface ReqHelmeClient extends AutoCloseable {
 
         /** Runs this request in a configured resource group (pool, executor, limits). */
         S resourceGroup(String name);
+
+        /** Retry policy for this request only. */
+        S retry(RetryPolicy policy);
+
+        /**
+         * Declares this request safe to replay even though its method is not idempotent (for example
+         * a POST the server deduplicates). Enables retries after the request may have been sent.
+         */
+        S idempotent();
+
+        /**
+         * Reserves part of the total deadline for fallbacks: the request itself gets
+         * {@code timeout - budget}, and a fallback can use the rest. The total deadline never grows.
+         */
+        S recoveryBudget(Duration budget);
 
         /** Logs this request with default options, even when client logging is off. */
         S logging();
@@ -432,6 +465,24 @@ public interface ReqHelmeClient extends AutoCloseable {
         <T> CompletableFuture<ResponseEntity<T>> toEntityAsync(TypeRef<T> bodyType);
 
         CompletableFuture<ResponseEntity<Void>> toBodilessEntityAsync();
+
+        /**
+         * Body, or the fallback's value when the request fails. The fallback is not called for
+         * caller cancellation or interruption; it receives the original failure. If it throws, its
+         * exception propagates with the original attached as suppressed. With a recovery budget the
+         * fallback must finish within the total deadline; a value produced later is discarded and the
+         * original failure is thrown.
+         */
+        <T> T bodyOrElse(Class<T> bodyType, Function<? super RuntimeException, ? extends T> fallback);
+
+        <T> T bodyOrElse(TypeRef<T> bodyType, Function<? super RuntimeException, ? extends T> fallback);
+
+        /** Body, or {@code defaultValue} when the request fails (not on caller cancellation). */
+        <T> T bodyOrDefault(Class<T> bodyType, T defaultValue);
+
+        /** Async {@link #bodyOrElse}; cancelling the returned future cancels the request. */
+        <T> CompletableFuture<T> bodyAsyncOrElse(Class<T> bodyType,
+                                                 Function<? super RuntimeException, ? extends T> fallback);
 
         /** Never throws for request failures; the failure, status and timings are in the result. */
         <T> RequestResult<T> toResult(Class<T> bodyType);

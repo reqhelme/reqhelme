@@ -12,6 +12,9 @@ import java.util.Objects;
  */
 public final class ClientRequest {
 
+    /** Attribute holding the URI template the request was built from, when there was one. */
+    public static final String URI_TEMPLATE_ATTRIBUTE = "reqhelme.uriTemplate";
+
     private final String requestId;
     private final HttpMethod method;
     private final URI uri;

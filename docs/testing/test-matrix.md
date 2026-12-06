@@ -33,5 +33,8 @@ Status: **W** written, **R** run and passing, **P** planned.
 | Spring Boot | no-config start, defaults + partial override, immutable injected builder, qualifier beans, user bean precedence, customizer order and scope, credential defaults rejected, missing bean ref, JsonMapper reuse, advice discovery | `ReqHelmeAutoConfigurationTest` | W |
 | Observability | table shows measured phases only and no query, JSON single line, header redaction (built-in + custom + name fragments), slow threshold vs failures, per-request logging, observer isolation, sanitizing | `ObservabilityTest` | W |
 | Metrics | one timer per logical request, template tag not raw IDs | `MicrometerObserverTest` | W |
+| Tracing | observation key values, trace header propagation | `ObservationInterceptorTest` | W |
+| Resilience | retries off by default, retry to success, exhaustion, POST not retried unless idempotent or Idempotency-Key, Retry-After limit, backoff never extends deadline, connect failure retried for POST, breaker opens and rejects unsent, 4xx does not open, rate limit rejection, fallback with original failure, recovery budget, overrun fallback discarded, cancellation never recovered | `ResilienceTest` | W |
+| Breaker/limiter units | threshold after minimum calls, half-open trials and close, failed trial reopens, ignored trial returns permit, concurrent trials bounded (20 reps), token bucket burst and spacing, backoff growth/cap | `CircuitBreakerAndRateLimiterTest` | W |
 | Stress | JCStress for Cancellation/limiter; JMH allocation per request | — | P |
 | All later phases | per master prompt section 10 | — | P |

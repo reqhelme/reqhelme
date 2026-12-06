@@ -7,6 +7,7 @@ import io.github.reqhelme.client.observe.LoggingOptions;
 import io.github.reqhelme.client.observe.Redactor;
 import io.github.reqhelme.client.observe.RequestObserver;
 import io.github.reqhelme.client.observe.RequestSummary;
+import io.github.reqhelme.client.resilience.RetryPolicy;
 import io.github.reqhelme.client.RequestResult;
 import io.github.reqhelme.client.context.ContextPropagator;
 import io.github.reqhelme.client.convert.MultipartData;
@@ -32,6 +33,7 @@ import io.github.reqhelme.client.http.StreamingBody;
 import io.github.reqhelme.client.interceptor.ClientInterceptor;
 import io.github.reqhelme.client.interceptor.ClientRequestInitializer;
 import io.github.reqhelme.client.uri.UriBuilder;
+import io.github.reqhelme.core.CancellationReason;
 import io.github.reqhelme.core.Deadline;
 import io.github.reqhelme.core.DeadlineScheduler;
 import io.github.reqhelme.core.ExecutionContext;
@@ -77,6 +79,7 @@ import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
 
@@ -107,6 +110,9 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
     private Executor executor;
     private String resourceGroupName;
     private LoggingOptions requestLogging;
+    private RetryPolicy requestRetry;
+    private boolean idempotent;
+    private Duration recoveryBudget;
 
     DefaultRequestSpec(ClientConfig config, HttpMethod method) {
         this.config = config;
@@ -259,6 +265,28 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
     }
 
     @Override
+    public ReqHelmeClient.RequestBodySpec retry(RetryPolicy policy) {
+        this.requestRetry = Objects.requireNonNull(policy, "policy");
+        return this;
+    }
+
+    @Override
+    public ReqHelmeClient.RequestBodySpec idempotent() {
+        this.idempotent = true;
+        return this;
+    }
+
+    @Override
+    public ReqHelmeClient.RequestBodySpec recoveryBudget(Duration budget) {
+        Objects.requireNonNull(budget, "budget");
+        if (budget.isNegative() || budget.isZero()) {
+            throw new IllegalArgumentException("recoveryBudget must be positive");
+        }
+        this.recoveryBudget = budget;
+        return this;
+    }
+
+    @Override
     public ReqHelmeClient.RequestBodySpec logging() {
         return logging(LoggingOptions.defaults());
     }
@@ -387,8 +415,20 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
         T handle(ClientRequest request, ClientResponse response, ExecutionContext context) throws IOException;
     }
 
+    private Duration totalTimeout() {
+        return timeout != null ? timeout : config.timeout();
+    }
+
+    /** Primary deadline: the total timeout minus any reserved recovery budget. */
     private Deadline newDeadline() {
-        return Deadline.after(timeout != null ? timeout : config.timeout(), config.clock());
+        Duration total = totalTimeout();
+        if (recoveryBudget == null) {
+            return Deadline.after(total, config.clock());
+        }
+        if (recoveryBudget.compareTo(total) >= 0) {
+            throw new ReqHelmeConfigurationException("recoveryBudget must be shorter than the timeout");
+        }
+        return Deadline.after(total.minus(recoveryBudget), config.clock());
     }
 
     private <T> T execute(Type acceptType, ResponseHandler<T> handler, boolean closeResponse) {
@@ -440,8 +480,12 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
                                      BiFunction<ExecutionContext, RuntimeException, T> onFailure) {
         if (onFailure == null) {
             future.completeExceptionally(failure);
-        } else {
+            return;
+        }
+        try {
             future.complete(onFailure.apply(context, failure));
+        } catch (RuntimeException fallbackFailure) {
+            future.completeExceptionally(fallbackFailure);
         }
     }
 
@@ -632,6 +676,7 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
                 method, target == null ? "<unresolved>" : ClientRequest.redactedUri(target).replace("?<redacted>", ""),
                 uriTemplate, status, outcome, remote, failureInfo,
                 Instant.now().minusNanos(context.elapsedNanos()), context.elapsed(), context.phaseDurations(),
+                context.attempts(),
                 includeHeaders && request != null ? redactor.redact(request.headers()) : null,
                 includeHeaders && response != null ? redactor.redact(response.headers()) : null);
     }
@@ -708,6 +753,9 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
                 .requestId(context.requestId())
                 .headers(merged);
         builder.attributes().putAll(attributes);
+        if (uriTemplate != null) {
+            builder.attributes().put(ClientRequest.URI_TEMPLATE_ATTRIBUTE, uriTemplate);
+        }
         return builder;
     }
 
@@ -845,6 +893,11 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
                 return interceptors.get(index).intercept(request,
                         new Chain(context, transport, index + 1, nonRepeatableSent));
             }
+            return Attempts.execute(request, context, requestRetry != null ? requestRetry : config.retryPolicy(),
+                    idempotent, config.breakers(), config.rateLimiter(), this::sendFollowingRedirects);
+        }
+
+        private ClientResponse sendFollowingRedirects(ClientRequest request) throws IOException {
             ClientResponse response = send(request);
             if (config.redirectPolicy().follow()) {
                 response = RedirectFollower.follow(request, response, config.redirectPolicy(), context, this::send);
@@ -1040,6 +1093,62 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
         @Override
         public CompletableFuture<ResponseEntity<Void>> toBodilessEntityAsync() {
             return executeAsync(null, bodilessHandler(), null);
+        }
+
+        @Override
+        public <T> T bodyOrElse(Class<T> bodyType, Function<? super RuntimeException, ? extends T> fallback) {
+            return recover(() -> body(bodyType), fallback);
+        }
+
+        @Override
+        public <T> T bodyOrElse(TypeRef<T> bodyType, Function<? super RuntimeException, ? extends T> fallback) {
+            return recover(() -> body(bodyType), fallback);
+        }
+
+        @Override
+        public <T> T bodyOrDefault(Class<T> bodyType, T defaultValue) {
+            return recover(() -> body(bodyType), failure -> defaultValue);
+        }
+
+        @Override
+        public <T> CompletableFuture<T> bodyAsyncOrElse(Class<T> bodyType,
+                                                        Function<? super RuntimeException, ? extends T> fallback) {
+            Objects.requireNonNull(fallback, "fallback");
+            long start = config.clock().nanoTime();
+            return executeAsync(bodyType, bodyHandler(bodyType, false),
+                    (context, failure) -> applyFallback(failure, fallback, start));
+        }
+
+        private <T> T recover(Supplier<T> call,
+                              Function<? super RuntimeException, ? extends T> fallback) {
+            Objects.requireNonNull(fallback, "fallback");
+            long start = config.clock().nanoTime();
+            try {
+                return call.get();
+            } catch (RuntimeException failure) {
+                return applyFallback(failure, fallback, start);
+            }
+        }
+
+        private <T> T applyFallback(RuntimeException failure, Function<? super RuntimeException, ? extends T> fallback,
+                                    long start) {
+            if (failure instanceof ReqHelmeCancelledException cancelled
+                    && cancelled.getReason() != CancellationReason.PARENT) {
+                throw failure;
+            }
+            T value;
+            try {
+                value = fallback.apply(failure);
+            } catch (RuntimeException fallbackFailure) {
+                if (fallbackFailure != failure) {
+                    fallbackFailure.addSuppressed(failure);
+                }
+                throw fallbackFailure;
+            }
+            if (config.clock().nanoTime() - start > totalTimeout().toNanos()) {
+                throw failure;
+            }
+            return value;
         }
 
         @Override

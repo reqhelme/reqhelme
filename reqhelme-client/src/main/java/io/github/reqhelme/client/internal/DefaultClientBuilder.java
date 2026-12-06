@@ -9,6 +9,10 @@ import io.github.reqhelme.client.context.ContextPropagator;
 import io.github.reqhelme.client.observe.LoggingObserver;
 import io.github.reqhelme.client.observe.LoggingOptions;
 import io.github.reqhelme.client.observe.RequestObserver;
+import io.github.reqhelme.client.resilience.CircuitBreakerPolicy;
+import io.github.reqhelme.client.resilience.RateLimitPolicy;
+import io.github.reqhelme.client.resilience.RateLimiter;
+import io.github.reqhelme.client.resilience.RetryPolicy;
 import io.github.reqhelme.client.convert.BodyConverter;
 import io.github.reqhelme.client.convert.ConverterRegistry;
 import io.github.reqhelme.client.error.ExceptionHandlers;
@@ -91,6 +95,9 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
         ConcurrencyLimiter globalLimiter = GlobalLimits.DEFAULT;
         List<RequestObserver> observers = List.of();
         LoggingOptions logging;
+        RetryPolicy retryPolicy = RetryPolicy.NONE;
+        CircuitBreakerPolicy circuitBreaker;
+        RateLimitPolicy rateLimit;
 
         State copy() {
             State copy = new State();
@@ -128,6 +135,9 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
             copy.globalLimiter = globalLimiter;
             copy.observers = observers;
             copy.logging = logging;
+            copy.retryPolicy = retryPolicy;
+            copy.circuitBreaker = circuitBreaker;
+            copy.rateLimit = rateLimit;
             return copy;
         }
     }
@@ -456,6 +466,32 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
     }
 
     @Override
+    public ReqHelmeClient.Builder retry() {
+        return retry(RetryPolicy.defaults());
+    }
+
+    @Override
+    public ReqHelmeClient.Builder retry(RetryPolicy policy) {
+        RetryPolicy value = policy == null ? RetryPolicy.NONE : policy;
+        return with(b -> b.retryPolicy = value);
+    }
+
+    @Override
+    public ReqHelmeClient.Builder circuitBreaker() {
+        return circuitBreaker(CircuitBreakerPolicy.defaults());
+    }
+
+    @Override
+    public ReqHelmeClient.Builder circuitBreaker(CircuitBreakerPolicy policy) {
+        return with(b -> b.circuitBreaker = policy);
+    }
+
+    @Override
+    public ReqHelmeClient.Builder rateLimit(RateLimitPolicy policy) {
+        return with(b -> b.rateLimit = policy);
+    }
+
+    @Override
     public ReqHelmeClient.Builder observer(RequestObserver observer) {
         List<RequestObserver> list = append(state.observers, Objects.requireNonNull(observer, "observer"));
         return with(b -> b.observers = list);
@@ -548,6 +584,10 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
                 state.groupResolver,
                 state.contextPropagators,
                 observers(),
+                state.retryPolicy,
+                state.circuitBreaker == null ? null
+                        : new BreakerRegistry(state.name, state.circuitBreaker, state.clock),
+                state.rateLimit == null ? null : new RateLimiter(state.rateLimit, state.clock),
                 state.listener,
                 state.clock,
                 this);

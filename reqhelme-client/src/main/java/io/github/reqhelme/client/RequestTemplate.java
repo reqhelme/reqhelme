@@ -5,6 +5,7 @@ import io.github.reqhelme.client.error.ExceptionMapper;
 import io.github.reqhelme.client.http.HttpMethod;
 import io.github.reqhelme.client.http.MediaType;
 import io.github.reqhelme.client.observe.LoggingOptions;
+import io.github.reqhelme.client.resilience.RetryPolicy;
 
 import java.time.Duration;
 import java.util.concurrent.Executor;
@@ -44,6 +45,10 @@ public interface RequestTemplate {
     RequestTemplate resourceGroup(String name);
 
     RequestTemplate logging(LoggingOptions options);
+
+    RequestTemplate retry(RetryPolicy policy);
+
+    RequestTemplate recoveryBudget(Duration budget);
 
     /** Converter consulted first in both directions. */
     RequestTemplate converter(BodyConverter converter);

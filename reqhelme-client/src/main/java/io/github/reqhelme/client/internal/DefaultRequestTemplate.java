@@ -8,6 +8,7 @@ import io.github.reqhelme.client.http.HttpHeaders;
 import io.github.reqhelme.client.http.HttpMethod;
 import io.github.reqhelme.client.http.MediaType;
 import io.github.reqhelme.client.observe.LoggingOptions;
+import io.github.reqhelme.client.resilience.RetryPolicy;
 
 import java.time.Duration;
 import java.util.Objects;
@@ -99,6 +100,18 @@ final class DefaultRequestTemplate implements RequestTemplate {
     public RequestTemplate logging(LoggingOptions options) {
         Objects.requireNonNull(options, "options");
         return then(spec -> spec.logging(options));
+    }
+
+    @Override
+    public RequestTemplate retry(RetryPolicy policy) {
+        Objects.requireNonNull(policy, "policy");
+        return then(spec -> spec.retry(policy));
+    }
+
+    @Override
+    public RequestTemplate recoveryBudget(Duration budget) {
+        Objects.requireNonNull(budget, "budget");
+        return then(spec -> spec.recoveryBudget(budget));
     }
 
     @Override

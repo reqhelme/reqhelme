@@ -6,6 +6,8 @@ import io.github.reqhelme.client.error.ReqHelmeAdvice;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.github.reqhelme.jackson.ReqHelmeJackson;
 import io.github.reqhelme.micrometer.MicrometerObserver;
+import io.github.reqhelme.micrometer.ObservationInterceptor;
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -100,11 +102,19 @@ public class ReqHelmeAutoConfiguration {
             "io.micrometer.core.instrument.MeterRegistry"})
     static class MicrometerConfiguration {
 
-        /** Records request timers in the application's MeterRegistry when there is exactly one. */
+        /**
+         * One instrumentation path: the application's ObservationRegistry when present (metrics and
+         * tracing through its handlers), otherwise a plain timer in the unique MeterRegistry.
+         */
         @Bean
-        InfrastructureDefaults reqHelmeMetrics(ObjectProvider<MeterRegistry> registry) {
+        InfrastructureDefaults reqHelmeMetrics(ObjectProvider<ObservationRegistry> observations,
+                                               ObjectProvider<MeterRegistry> meters) {
             return builder -> {
-                MeterRegistry meterRegistry = registry.getIfUnique();
+                ObservationRegistry observationRegistry = observations.getIfUnique();
+                if (observationRegistry != null && !observationRegistry.isNoop()) {
+                    return builder.requestInterceptor(ObservationInterceptor.create(observationRegistry));
+                }
+                MeterRegistry meterRegistry = meters.getIfUnique();
                 return meterRegistry == null ? builder : builder.observer(MicrometerObserver.create(meterRegistry));
             };
         }
