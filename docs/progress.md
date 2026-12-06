@@ -3,7 +3,7 @@
 ## 2026-12-07 — Batch 6: Phase 6 completion items and Phase 7 authentication (part 1)
 
 ```text
-Phase / status: IN PROGRESS. Batch 5 builds (owner report). This batch is written, not yet built.
+Phase / status: builds (owner report, 2026-12-07). Test counts not reported.
 Covered: per-attempt timeout (response headers), retry budget (20 % + 10/s by default), AuthProvider SPI
          with credential host scoping, bearer/basic/API key, TokenCache (single-flight, background
          refresh, version-safe invalidation, failure backoff, 401 replay once), OAuth2 client
