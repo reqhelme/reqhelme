@@ -1,0 +1,78 @@
+# ReqHelme
+
+**Master every request. Simple by default. Powerful when needed.**
+
+ReqHelme is an HTTP integration library for Java 25 and Spring Boot 4. It gives every request a
+hard deadline, real cancellation, bounded resource usage and a consistent exception model behind a
+fluent API that will feel familiar to anyone who has used Spring's `RestClient`.
+
+> **Status: pre-alpha.** The code in this repository has not been compiled or tested yet; see
+> [docs/progress.md](docs/progress.md). Nothing here is published to Maven Central, and the
+> `io.reqhelme` group id is provisional.
+
+## Quick start (plain Java)
+
+```java
+ReqHelmeClient client = ReqHelmeClient.create("https://api.example.com");
+
+Customer customer = client.get()
+        .uri("/customers/{id}", id)
+        .timeout(Duration.ofSeconds(3))
+        .retrieve()
+        .body(Customer.class);
+```
+
+Add `reqhelme-jackson` for JSON. It registers itself, so no configuration is needed.
+
+```java
+CompletableFuture<Customer> async = client.get()
+        .uri("/customers/{id}", id)
+        .retrieve()
+        .bodyAsync(Customer.class);   // virtual threads, never the common pool
+```
+
+## What you get today
+
+| Area | Behaviour |
+|---|---|
+| Deadline | One hard total deadline (default 30s) covering admission, serialization, network, body reading and conversion. Slow "trickle" bodies cannot evade it. Async futures complete on time even when the worker is stuck. |
+| Cancellation | `Future.cancel`, interruption and the deadline abort the in-flight exchange and body stream. |
+| Admission | Bounded concurrency and a bounded wait queue per client. |
+| Errors | Typed `HttpClientErrorException` / `HttpServerErrorException`, `ReqHelmeTimeoutException` (with `NOT_SENT` vs `UNKNOWN` remote outcome), `TransportException` (DNS/connect/TLS/IO), `ConversionException`. |
+| Exception mapping | Scoped handlers: request, endpoint, client, host and global, plus `@ReqHelmeAdvice` for plain Java. |
+| Conversion | Pluggable `BodyConverter` SPI; Jackson 3 module with per-client and per-request, per-direction mappers. |
+| Thread safety | Immutable client builders, immutable `RequestTemplate`s, isolated per-request state. |
+| RestClient parity | URI templates, headers, cookies, API versioning, interceptors, initializers, status handlers, `exchange`, `toEntity`, buffering. See [the parity matrix](docs/spec/restclient-parity.md). |
+
+## Modules
+
+| Artifact | Purpose | Dependencies |
+|---|---|---|
+| `reqhelme-core` | Deadlines, cancellation, execution context, admission, exception model | none |
+| `reqhelme-client` | Fluent API, converters, transport SPI, JDK `HttpClient` transport | core |
+| `reqhelme-jackson` | Jackson 3 JSON converter | client, jackson-databind |
+| `reqhelme-bom` | Version alignment | — |
+
+Spring Boot auto-configuration, resilience, auth, caching, mocking, the dashboard and AI modules
+are planned; see the [roadmap](docs/roadmap.md).
+
+## Building
+
+Requires JDK 25.
+
+```bash
+./mvnw verify
+```
+
+## Documentation
+
+- [Architecture](docs/architecture/architecture.md) and [ADRs](docs/architecture/adr/)
+- [Requirements](docs/spec/requirements.md)
+- [API and defaults](docs/spec/api-and-defaults.md)
+- [RestClient parity](docs/spec/restclient-parity.md)
+- [Roadmap](docs/roadmap.md), [progress](docs/progress.md), [open questions](docs/open-questions.md)
+- [Test matrix](docs/testing/test-matrix.md)
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

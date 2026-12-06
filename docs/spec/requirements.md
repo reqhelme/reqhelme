@@ -1,0 +1,48 @@
+# Requirements (summary and traceability)
+
+Source documents (owner, outside the repo):
+`REQHELME_CLAUDE_CODE_MASTER_PROMPT.md` (R01–R15, sections 1–14),
+`ADDITIONAL_PROMPT.md` (scoped exception management, R02-X),
+`ADDITIONAL_PROMPT_INTEGRATION.md` (extensibility, R16; the file ends mid-sentence at line 254),
+`THREAD_SAFETY_PROMPT.md` (R17), the architecture clarification of 2026-12-07 (R18) and
+`DOCUMENTATION_PROMPT.md` (to be read after all phases are finished, per the owner).
+
+Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
+
+| ID | Requirement | Phase | Status | Where |
+|---|---|---|---|---|
+| R01.1 | Per-request total deadline from terminal call/submission | 2–3 | W | `ExecutionContext`, `DefaultRequestSpec` |
+| R01.2 | Phase limits capped by remaining deadline (connect, read inactivity) | 2 | W | `JdkHttpTransport`, `PublisherInputStream` |
+| R01.3 | Trickle body cannot evade total deadline | 2 | W | `DeadlineAndCancellationTest.trickleBody*` |
+| R01.4 | Independent deadline scheduler, not starved by user executors | 1 | W | `DeadlineScheduler` |
+| R01.5 | Cancel queued work, transport, body; release exactly once | 2–3 | W | `Cancellation`, `HandedOverResponse` |
+| R01.6 | Requested vs confirmed termination reporting; per-phase timings | 5 | P | |
+| R02.1 | Normalized exception hierarchy with remote outcome | 2 | W | `io.reqhelme.core.exception`, `error.*` |
+| R02.2 | Custom status acceptance, status handlers | 2 | W | `ResponseSpec.onStatus/acceptStatus` |
+| R02.3 | Business body classifiers, outcome model (CONTINUE/DEGRADED...) | 3 | P | |
+| R02-X | Scoped handlers request/endpoint/client/host/global, advice annotations, safe host matching | 3 | W | `ExceptionHandlers`, ADR-0006 |
+| R02-X.8 | Handler selection events and dashboard display | 5/10 | P | |
+| R03.1 | Same pipeline sync/async; virtual-thread default; no common pool | 3 | W | `VirtualThreadExecutor`, `ReqHelmeFuture` |
+| R03.2 | Future cancel wired to real work | 3 | W | `ReqHelmeFuture` |
+| R03.3 | MDC/context/header propagation | 3 | P | |
+| R04 | Orchestration (sequences, scopes, parallel, ordered keys) | 11 | P | |
+| R05.1 | Bounded admission and queue per client | 4 | W (per client) | `ConcurrencyLimiter` |
+| R05.2 | Named pools, resource groups, global/origin limits, priority | 4 | P | |
+| R05.3 | Single-flight dedup | 8 | P | |
+| R06 | Native retry, breaker, bulkhead, rate limiter, fallback; Resilience4j adapter | 6 | P | |
+| R07 | GET-only cache and cache fallback with explicit TTL | 8 | P | |
+| R08 | Authentication and token lifecycle | 7 | P | |
+| R09 | Remote async operations, reconciliation, idempotency | 12 | P | |
+| R10 | Lifecycle events, formats, masking, Micrometer/OTel | 5 | partial W (event model) | `LifecycleListener` |
+| R11 | Dashboard `/http-requests-info` | 10 | P | |
+| R12 | Mocking, OpenAPI, JUnit | 9 | P | |
+| R13 | Streaming (SSE/NDJSON), routing, governance | 13 | P (streaming upload W) | |
+| R14 | AI ecosystem | 14–15 | P | |
+| R15.1 | RestClient parity | 2, 5 | partial W | `restclient-parity.md` |
+| R15.2 | Pluggable converters, directional/per-request mappers | 2 | W | ADR-0004, `reqhelme-jackson` |
+| R15.3 | Inherit Boot 4 converters and JsonMapper | 5 | P | |
+| R16 | Extensibility: documented SPIs, composition, scoped extensions, deterministic registration | all | partial W | architecture.md "Public API, SPI and internals" |
+| R17 | Thread safety: immutable builders/templates, isolated execution, stress tests | 1–3 | W | ADR-0005, `ThreadSafetyTest` |
+| R18 | Own pipeline, no RestTemplate/RestClient/WebClient underneath, no Reactor, pluggable transport, Spring reuse via adapters only | all | W | ADR-0003 |
+
+Acceptance criteria per area follow master prompt section 10 and `docs/testing/test-matrix.md`.

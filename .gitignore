@@ -1,0 +1,9 @@
+target/
+*.iml
+.idea/
+.vscode/
+*.class
+.DS_Store
+.mvn/wrapper/maven-wrapper.jar
+CLAUDE.md
+.claude/
