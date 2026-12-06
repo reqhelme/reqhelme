@@ -36,7 +36,7 @@ Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
 | R07 | GET-only cache and cache fallback with explicit TTL | 8 | P | |
 | R08 | Authentication and token lifecycle | 7 | P | |
 | R09 | Remote async operations, reconciliation, idempotency | 12 | P | |
-| R10 | Lifecycle events, formats, masking, Micrometer/OTel | 5 | partial W (event model) | `LifecycleListener` |
+| R10 | Lifecycle events, formats, masking, Micrometer/OTel | 5 | W: summaries, formats, redaction, Micrometer; P: OTel, Observation, sampling | ADR-0009 |
 | R11 | Dashboard `/http-requests-info` | 10 | P | |
 | R12 | Mocking, OpenAPI, JUnit | 9 | P | |
 | R13 | Streaming (SSE/NDJSON), routing, governance | 13 | P (streaming upload W) | |

@@ -14,6 +14,8 @@ import io.reqhelme.client.http.MediaType;
 import io.reqhelme.client.http.ResponseEntity;
 import io.reqhelme.client.http.StreamingBody;
 import io.reqhelme.client.interceptor.ClientInterceptor;
+import io.reqhelme.client.observe.LoggingOptions;
+import io.reqhelme.client.observe.RequestObserver;
 import io.reqhelme.client.interceptor.ClientRequestInitializer;
 import io.reqhelme.client.internal.DefaultClientBuilder;
 import io.reqhelme.client.transport.HttpTransport;
@@ -246,6 +248,15 @@ public interface ReqHelmeClient extends AutoCloseable {
          */
         Builder globalLimiter(ConcurrencyLimiter limiter);
 
+        /** Receives a summary of every completed request (metrics, custom sinks). */
+        Builder observer(RequestObserver observer);
+
+        /** Logs a readable summary of every request (table format, timings, no headers or bodies). */
+        Builder logging();
+
+        /** Logs request summaries with these options; {@code null} turns client logging off. */
+        Builder logging(LoggingOptions options);
+
         /** Applies a reusable customization, e.g. {@code builder.apply(ReqHelmeJackson.jsonMapper(mapper))}. */
         Builder apply(Function<Builder, Builder> customizer);
 
@@ -309,6 +320,12 @@ public interface ReqHelmeClient extends AutoCloseable {
 
         /** Runs this request in a configured resource group (pool, executor, limits). */
         S resourceGroup(String name);
+
+        /** Logs this request with default options, even when client logging is off. */
+        S logging();
+
+        /** Logs this request with these options instead of the client's logging settings. */
+        S logging(LoggingOptions options);
 
         /** Converter consulted first for this request, in both directions. */
         S converter(BodyConverter converter);

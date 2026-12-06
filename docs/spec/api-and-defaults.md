@@ -21,6 +21,8 @@
 | TLS | JVM trust store, certificate and hostname verification on | per pool | `TlsSettings.defaults()` |
 | Proxy | JVM proxy selector | per pool | `ProxySettings.jvmDefault()` |
 | Max response body | no limit | per pool | `TransportOptions.DEFAULTS` |
+| Logging | off; `.logging()` = TABLE, BASIC detail, all requests | per client / request | `LoggingOptions.defaults()` |
+| Metrics | off; on in Spring Boot when exactly one `MeterRegistry` exists | per client | `MicrometerObserver` |
 | Redirects | not followed; `standard()` = 5 hops, cross-origin with credential stripping, no https->http, safe methods only | per client | `RedirectPolicy` |
 
 Global (process-wide) concurrency limits, named pools, retry, breaker, cache, auth, logging and
@@ -36,7 +38,8 @@ Spring Boot precedence is in ADR-0007. Properties under `reqhelme.defaults.*` an
 `reqhelme.clients.<name>.*`: `base-url`, `timeout`, `connect-timeout`, `read-inactivity-timeout`,
 `max-concurrent-requests`, `max-queued-requests`, `http2`, `max-response-body-size`, `headers.*`,
 `json-mapper` (bean), `executor` (bean), `ssl.{bundle,verify-certificates,verify-hostname,protocols}`,
-`proxy.{host,port,direct}`, `redirects.{follow,max-redirects,allow-cross-origin,allow-https-to-http,follow-unsafe-methods}`.
+`proxy.{host,port,direct}`, `redirects.{follow,max-redirects,allow-cross-origin,allow-https-to-http,follow-unsafe-methods}`,
+`logging.{enabled,format,detail,slow-threshold}`.
 
 ## API sketch
 

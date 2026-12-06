@@ -1,0 +1,62 @@
+package io.reqhelme.client.observe;
+
+import io.reqhelme.client.http.HttpHeaders;
+import io.reqhelme.client.http.HttpMethod;
+import io.reqhelme.core.ExecutionPhase;
+import io.reqhelme.core.RemoteOutcome;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+
+/**
+ * What happened to one logical request, handed to {@link RequestObserver}s after completion.
+ * Built only when at least one observer is registered.
+ *
+ * <p>Contains no bodies and no query strings. Headers are present only when the observer asked
+ * for them, and are already redacted.
+ *
+ * @param requestId       diagnostic id
+ * @param clientName      client name, or {@code null}
+ * @param resourceGroup   resource group, or {@code null}
+ * @param method          HTTP method
+ * @param uri             scheme, host, port and path; never the query string or user info
+ * @param uriTemplate     URI template if the request used one; low-cardinality metric tag
+ * @param status          HTTP status, or {@code -1} if no response was received
+ * @param outcome         caller-side outcome
+ * @param remoteOutcome   what is known about the remote effect
+ * @param failure         failure type and message, or {@code null}
+ * @param startedAt       wall-clock start (display only; durations are monotonic)
+ * @param elapsed         total elapsed time
+ * @param phases          measured phase durations; phases that did not run are absent
+ * @param requestHeaders  redacted request headers, or {@code null} unless requested
+ * @param responseHeaders redacted response headers, or {@code null} unless requested
+ */
+public record RequestSummary(String requestId, String clientName, String resourceGroup, HttpMethod method, String uri,
+                             String uriTemplate, int status, Outcome outcome, RemoteOutcome remoteOutcome,
+                             Failure failure, Instant startedAt, Duration elapsed,
+                             Map<ExecutionPhase, Duration> phases, HttpHeaders requestHeaders,
+                             HttpHeaders responseHeaders) {
+
+    /** Caller-side outcome. */
+    public enum Outcome {
+        SUCCESS, HTTP_ERROR, TIMEOUT, CANCELLED, REJECTED, FAILED
+    }
+
+    /** Failure description; the message is already sanitized. */
+    public record Failure(String type, String message) {
+    }
+
+    /** The phase that took longest, or {@code null}. */
+    public ExecutionPhase slowestPhase() {
+        ExecutionPhase slowest = null;
+        Duration max = Duration.ZERO;
+        for (Map.Entry<ExecutionPhase, Duration> entry : phases.entrySet()) {
+            if (entry.getValue().compareTo(max) > 0) {
+                max = entry.getValue();
+                slowest = entry.getKey();
+            }
+        }
+        return slowest;
+    }
+}

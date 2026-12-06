@@ -6,6 +6,9 @@ import io.reqhelme.client.ReqHelmeClient;
 import io.reqhelme.client.ResourceGroup;
 import io.reqhelme.client.ResourceGroupResolver;
 import io.reqhelme.client.context.ContextPropagator;
+import io.reqhelme.client.observe.LoggingObserver;
+import io.reqhelme.client.observe.LoggingOptions;
+import io.reqhelme.client.observe.RequestObserver;
 import io.reqhelme.client.convert.BodyConverter;
 import io.reqhelme.client.convert.ConverterRegistry;
 import io.reqhelme.client.error.ExceptionHandlers;
@@ -86,6 +89,8 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
         ResourceGroupResolver groupResolver;
         List<ContextPropagator> contextPropagators = List.of();
         ConcurrencyLimiter globalLimiter = GlobalLimits.DEFAULT;
+        List<RequestObserver> observers = List.of();
+        LoggingOptions logging;
 
         State copy() {
             State copy = new State();
@@ -121,6 +126,8 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
             copy.groupResolver = groupResolver;
             copy.contextPropagators = contextPropagators;
             copy.globalLimiter = globalLimiter;
+            copy.observers = observers;
+            copy.logging = logging;
             return copy;
         }
     }
@@ -449,6 +456,22 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
     }
 
     @Override
+    public ReqHelmeClient.Builder observer(RequestObserver observer) {
+        List<RequestObserver> list = append(state.observers, Objects.requireNonNull(observer, "observer"));
+        return with(b -> b.observers = list);
+    }
+
+    @Override
+    public ReqHelmeClient.Builder logging() {
+        return logging(LoggingOptions.defaults());
+    }
+
+    @Override
+    public ReqHelmeClient.Builder logging(LoggingOptions options) {
+        return with(b -> b.logging = options);
+    }
+
+    @Override
     public ReqHelmeClient.Builder apply(Function<ReqHelmeClient.Builder, ReqHelmeClient.Builder> customizer) {
         return Objects.requireNonNull(customizer.apply(this), "customizer returned null");
     }
@@ -524,6 +547,7 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
                 groups,
                 state.groupResolver,
                 state.contextPropagators,
+                observers(),
                 state.listener,
                 state.clock,
                 this);
@@ -566,6 +590,13 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
             throw e;
         }
         return Collections.unmodifiableMap(resolved);
+    }
+
+    private List<RequestObserver> observers() {
+        if (state.logging == null) {
+            return state.observers;
+        }
+        return append(state.observers, new LoggingObserver(state.logging));
     }
 
     private static TransportRegistry.Lease acquireTransport(TransportOptions options, Object isolationKey) {

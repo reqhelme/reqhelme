@@ -5,6 +5,7 @@ import io.reqhelme.client.RedirectPolicy;
 import io.reqhelme.client.ReqHelmeClient;
 import io.reqhelme.client.ResourceGroupResolver;
 import io.reqhelme.client.context.ContextPropagator;
+import io.reqhelme.client.observe.RequestObserver;
 import io.reqhelme.client.convert.ConverterRegistry;
 import io.reqhelme.client.error.ExceptionHandlers;
 import io.reqhelme.client.http.HttpHeaders;
@@ -51,6 +52,7 @@ record ClientConfig(
         Map<String, ResolvedGroup> resourceGroups,
         ResourceGroupResolver groupResolver,
         List<ContextPropagator> contextPropagators,
+        List<RequestObserver> observers,
         LifecycleListener listener,
         MonotonicClock clock,
         DefaultClientBuilder source) {

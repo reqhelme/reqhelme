@@ -3,7 +3,9 @@ package io.reqhelme.spring.boot;
 import io.reqhelme.client.ReqHelmeClient;
 import io.reqhelme.client.error.ExceptionHandlers;
 import io.reqhelme.client.error.ReqHelmeAdvice;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.reqhelme.jackson.ReqHelmeJackson;
+import io.reqhelme.micrometer.MicrometerObserver;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -91,6 +93,21 @@ public class ReqHelmeAutoConfiguration {
     @FunctionalInterface
     public interface InfrastructureDefaults {
         ReqHelmeClient.Builder apply(ReqHelmeClient.Builder builder);
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = {"io.reqhelme.micrometer.MicrometerObserver",
+            "io.micrometer.core.instrument.MeterRegistry"})
+    static class MicrometerConfiguration {
+
+        /** Records request timers in the application's MeterRegistry when there is exactly one. */
+        @Bean
+        InfrastructureDefaults reqHelmeMetrics(ObjectProvider<MeterRegistry> registry) {
+            return builder -> {
+                MeterRegistry meterRegistry = registry.getIfUnique();
+                return meterRegistry == null ? builder : builder.observer(MicrometerObserver.create(meterRegistry));
+            };
+        }
     }
 
     @Configuration(proxyBeanMethods = false)

@@ -2,6 +2,7 @@ package io.reqhelme.spring.boot;
 
 import io.reqhelme.client.RedirectPolicy;
 import io.reqhelme.client.ReqHelmeClient;
+import io.reqhelme.client.observe.LoggingOptions;
 import io.reqhelme.client.transport.ProxySettings;
 import io.reqhelme.core.exception.ReqHelmeConfigurationException;
 import org.springframework.beans.BeansException;
@@ -81,6 +82,7 @@ final class ClientPropertiesApplier {
         b = ssl(b, properties.getSsl(), path + ".ssl");
         b = proxy(b, properties.getProxy(), path + ".proxy");
         b = redirects(b, properties.getRedirects(), parent == null ? null : parent.getRedirects());
+        b = logging(b, properties.getLogging(), parent == null ? null : parent.getLogging());
         return b;
     }
 
@@ -165,6 +167,24 @@ final class ClientPropertiesApplier {
                 first(own.getFollowUnsafeMethods(), parent == null ? null : parent.getFollowUnsafeMethods(),
                         defaults.followUnsafeMethods()),
                 Set.of()));
+    }
+
+    private static ReqHelmeClient.Builder logging(ReqHelmeClient.Builder builder, ReqHelmeProperties.Logging own,
+                                                  ReqHelmeProperties.Logging parent) {
+        if (own == null || (own.getEnabled() == null && own.getFormat() == null && own.getDetail() == null
+                && own.getSlowThreshold() == null)) {
+            return builder;
+        }
+        boolean enabled = first(own.getEnabled(), parent == null ? null : parent.getEnabled(), false);
+        if (!enabled) {
+            return builder.logging(null);
+        }
+        LoggingOptions defaults = LoggingOptions.defaults();
+        return builder.logging(defaults
+                .format(first(own.getFormat(), parent == null ? null : parent.getFormat(), defaults.format()))
+                .detail(first(own.getDetail(), parent == null ? null : parent.getDetail(), defaults.detail()))
+                .slowThreshold(first(own.getSlowThreshold(), parent == null ? null : parent.getSlowThreshold(),
+                        null)));
     }
 
     private static <T> T first(T own, T parent, T fallback) {

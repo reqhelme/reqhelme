@@ -7,6 +7,7 @@ import io.reqhelme.client.error.ExceptionMapper;
 import io.reqhelme.client.http.HttpHeaders;
 import io.reqhelme.client.http.HttpMethod;
 import io.reqhelme.client.http.MediaType;
+import io.reqhelme.client.observe.LoggingOptions;
 
 import java.time.Duration;
 import java.util.Objects;
@@ -92,6 +93,12 @@ final class DefaultRequestTemplate implements RequestTemplate {
     public RequestTemplate resourceGroup(String name) {
         Objects.requireNonNull(name, "name");
         return then(spec -> spec.resourceGroup(name));
+    }
+
+    @Override
+    public RequestTemplate logging(LoggingOptions options) {
+        Objects.requireNonNull(options, "options");
+        return then(spec -> spec.logging(options));
     }
 
     @Override

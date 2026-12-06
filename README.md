@@ -75,6 +75,7 @@ The application's Jackson `JsonMapper` is reused automatically.
 | Workloads | Resource groups with their own connection pool, executor and limits; process-wide admission limit. |
 | Transport security | Secure TLS by default; trust/key stores, mTLS, pins, SSL bundles; independent certificate and hostname verification switches; proxies; redirect policy with credential stripping; response size limit. Equal settings share one pool. |
 | Context | Context propagation (ThreadLocal, MDC) into async calls; opt-in `RequestResult` that never throws. |
+| Observability | `.logging()` with table/tree/compact/JSON output and mandatory secret redaction; `RequestObserver` SPI; Micrometer timers. |
 | RestClient parity | URI templates, headers, cookies, API versioning, interceptors, initializers, status handlers, `exchange`, `toEntity`, buffering. See [the parity matrix](docs/spec/restclient-parity.md). |
 
 ## Modules
@@ -84,6 +85,7 @@ The application's Jackson `JsonMapper` is reused automatically.
 | `reqhelme-core` | Deadlines, cancellation, execution context, admission, exception model | none |
 | `reqhelme-client` | Fluent API, converters, transport SPI, JDK `HttpClient` transport | core |
 | `reqhelme-jackson` | Jackson 3 JSON converter | client, jackson-databind |
+| `reqhelme-micrometer` | Request timers for an existing `MeterRegistry` | client, micrometer-core |
 | `reqhelme-spring-boot-autoconfigure` | Properties, injectable builder, customizers, named clients | client, Spring Boot |
 | `reqhelme-spring-boot-starter` | One dependency for Boot apps | all of the above |
 | `reqhelme-bom` | Version alignment | — |

@@ -4,6 +4,7 @@ import io.reqhelme.client.convert.BodyConverter;
 import io.reqhelme.client.error.ExceptionMapper;
 import io.reqhelme.client.http.HttpMethod;
 import io.reqhelme.client.http.MediaType;
+import io.reqhelme.client.observe.LoggingOptions;
 
 import java.time.Duration;
 import java.util.concurrent.Executor;
@@ -41,6 +42,8 @@ public interface RequestTemplate {
     RequestTemplate executor(Executor executor);
 
     RequestTemplate resourceGroup(String name);
+
+    RequestTemplate logging(LoggingOptions options);
 
     /** Converter consulted first in both directions. */
     RequestTemplate converter(BodyConverter converter);

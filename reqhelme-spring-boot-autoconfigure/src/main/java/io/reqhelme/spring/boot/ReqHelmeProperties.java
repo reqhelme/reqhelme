@@ -1,5 +1,7 @@
 package io.reqhelme.spring.boot;
 
+import io.reqhelme.client.observe.LogFormat;
+import io.reqhelme.client.observe.LoggingOptions;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.unit.DataSize;
 
@@ -91,6 +93,16 @@ public class ReqHelmeProperties {
         private Proxy proxy = new Proxy();
 
         private Redirects redirects = new Redirects();
+
+        private Logging logging = new Logging();
+
+        public Logging getLogging() {
+            return logging;
+        }
+
+        public void setLogging(Logging logging) {
+            this.logging = logging;
+        }
 
         public String getBaseUrl() {
             return baseUrl;
@@ -285,6 +297,53 @@ public class ReqHelmeProperties {
 
         public void setDirect(Boolean direct) {
             this.direct = direct;
+        }
+    }
+
+    /** Request summary logging. Off unless enabled; headers are redacted and bodies are never logged. */
+    public static class Logging {
+
+        private Boolean enabled;
+
+        /** table, tree, compact, json or pretty-json. */
+        private LogFormat format;
+
+        /** basic or headers. */
+        private LoggingOptions.Detail detail;
+
+        /** Only successful requests slower than this are logged; failures are always logged. */
+        private Duration slowThreshold;
+
+        public Boolean getEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(Boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public LogFormat getFormat() {
+            return format;
+        }
+
+        public void setFormat(LogFormat format) {
+            this.format = format;
+        }
+
+        public LoggingOptions.Detail getDetail() {
+            return detail;
+        }
+
+        public void setDetail(LoggingOptions.Detail detail) {
+            this.detail = detail;
+        }
+
+        public Duration getSlowThreshold() {
+            return slowThreshold;
+        }
+
+        public void setSlowThreshold(Duration slowThreshold) {
+            this.slowThreshold = slowThreshold;
         }
     }
 

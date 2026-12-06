@@ -31,5 +31,7 @@ Status: **W** written, **R** run and passing, **P** planned.
 | Security | body size limit, direct proxy, contradictory TLS rejected, secrets not printed, insecure and secure never share a pool key, custom transport plus options rejected | `TransportSecurityTest` | W |
 | TLS (wire) | valid/expired/untrusted/self-signed/hostname mismatch/mTLS/pins/SSL bundle against local HTTPS | — | P (needs a generated test keystore) |
 | Spring Boot | no-config start, defaults + partial override, immutable injected builder, qualifier beans, user bean precedence, customizer order and scope, credential defaults rejected, missing bean ref, JsonMapper reuse, advice discovery | `ReqHelmeAutoConfigurationTest` | W |
+| Observability | table shows measured phases only and no query, JSON single line, header redaction (built-in + custom + name fragments), slow threshold vs failures, per-request logging, observer isolation, sanitizing | `ObservabilityTest` | W |
+| Metrics | one timer per logical request, template tag not raw IDs | `MicrometerObserverTest` | W |
 | Stress | JCStress for Cancellation/limiter; JMH allocation per request | — | P |
 | All later phases | per master prompt section 10 | — | P |

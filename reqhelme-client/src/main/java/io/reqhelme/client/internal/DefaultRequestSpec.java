@@ -2,6 +2,11 @@ package io.reqhelme.client.internal;
 
 import io.reqhelme.client.ConvertibleResponse;
 import io.reqhelme.client.ReqHelmeClient;
+import io.reqhelme.client.observe.LoggingObserver;
+import io.reqhelme.client.observe.LoggingOptions;
+import io.reqhelme.client.observe.Redactor;
+import io.reqhelme.client.observe.RequestObserver;
+import io.reqhelme.client.observe.RequestSummary;
 import io.reqhelme.client.RequestResult;
 import io.reqhelme.client.context.ContextPropagator;
 import io.reqhelme.client.convert.MultipartData;
@@ -31,10 +36,14 @@ import io.reqhelme.core.Deadline;
 import io.reqhelme.core.DeadlineScheduler;
 import io.reqhelme.core.ExecutionContext;
 import io.reqhelme.core.ExecutionPhase;
+import io.reqhelme.core.RemoteOutcome;
+import io.reqhelme.core.exception.AdmissionRejectedException;
 import io.reqhelme.core.exception.ConversionException;
 import io.reqhelme.core.exception.ExecutorRejectedException;
 import io.reqhelme.core.exception.ReqHelmeConfigurationException;
+import io.reqhelme.core.exception.ReqHelmeCancelledException;
 import io.reqhelme.core.exception.ReqHelmeException;
+import io.reqhelme.core.exception.ReqHelmeTimeoutException;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -46,6 +55,7 @@ import java.net.URI;
 import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -96,6 +106,7 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
     private Duration timeout;
     private Executor executor;
     private String resourceGroupName;
+    private LoggingOptions requestLogging;
 
     DefaultRequestSpec(ClientConfig config, HttpMethod method) {
         this.config = config;
@@ -244,6 +255,17 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
     @Override
     public ReqHelmeClient.RequestBodySpec resourceGroup(String name) {
         this.resourceGroupName = Objects.requireNonNull(name, "name");
+        return this;
+    }
+
+    @Override
+    public ReqHelmeClient.RequestBodySpec logging() {
+        return logging(LoggingOptions.defaults());
+    }
+
+    @Override
+    public ReqHelmeClient.RequestBodySpec logging(LoggingOptions options) {
+        this.requestLogging = Objects.requireNonNull(options, "options");
         return this;
     }
 
@@ -479,8 +501,10 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
     private <T> T run(ExecutionContext context, ResolvedGroup group, Type acceptType, ResponseHandler<T> handler,
                       boolean closeResponse) {
         AdmissionPermits permit = null;
+        ClientRequest request = null;
         ClientResponse response = null;
         HandedOverResponse handedOver = null;
+        RuntimeException normalized = null;
         RuntimeException failure = null;
         try {
             context.enterPhase(ExecutionPhase.ADMISSION);
@@ -499,7 +523,7 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
             for (ClientRequestInitializer initializer : config.initializers()) {
                 initializer.initialize(builder);
             }
-            ClientRequest request = builder.build();
+            request = builder.build();
             context.checkActive();
 
             context.enterPhase(ExecutionPhase.AWAIT_RESPONSE);
@@ -510,7 +534,10 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
 
             context.enterPhase(ExecutionPhase.READ_BODY);
             if (!closeResponse) {
-                handedOver = new HandedOverResponse(response, permit, context);
+                ClientRequest sentRequest = request;
+                ClientResponse received = response;
+                handedOver = new HandedOverResponse(response, permit, context, error -> observe(context, group,
+                        sentRequest, received, error instanceof RuntimeException r ? r : null, null));
                 response = handedOver;
                 permit = null;
             }
@@ -519,7 +546,8 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
             context.checkActive();
             return result;
         } catch (Throwable t) {
-            failure = mapException(Failures.translate(t, context), context);
+            normalized = Failures.translate(t, context);
+            failure = mapException(normalized, context);
             if (handedOver != null) {
                 handedOver.fail(failure);
             }
@@ -533,8 +561,79 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
                     permit.close();
                 }
                 context.complete(failure);
+                observe(context, group, request, response, normalized, failure);
             }
         }
+    }
+
+    /**
+     * Notifies observers once the request is complete. Skipped entirely when nothing observes, so
+     * the summary costs nothing by default.
+     */
+    private void observe(ExecutionContext context, ResolvedGroup group, ClientRequest request,
+                         ClientResponse response, RuntimeException normalized, RuntimeException mapped) {
+        List<RequestObserver> observers = config.observers();
+        LoggingObserver requestLogger = requestLogging == null ? null : new LoggingObserver(requestLogging);
+        if (observers.isEmpty() && requestLogger == null) {
+            return;
+        }
+        RequestSummary summary = null;
+        RequestSummary withHeaders = null;
+        for (RequestObserver observer : observers) {
+            if (requestLogger != null && observer instanceof LoggingObserver) {
+                continue;
+            }
+            if (observer.wantsHeaders()) {
+                withHeaders = withHeaders != null ? withHeaders
+                        : summarize(context, group, request, response, normalized, mapped, true, Redactor.defaults());
+                notify(observer, withHeaders);
+            } else {
+                summary = summary != null ? summary
+                        : summarize(context, group, request, response, normalized, mapped, false, null);
+                notify(observer, summary);
+            }
+        }
+        if (requestLogger != null) {
+            notify(requestLogger, summarize(context, group, request, response, normalized, mapped,
+                    requestLogger.wantsHeaders(), requestLogging.redactor()));
+        }
+    }
+
+    private static void notify(RequestObserver observer, RequestSummary summary) {
+        try {
+            observer.onComplete(summary);
+        } catch (RuntimeException ignored) {
+            // observability must never break a request
+        }
+    }
+
+    private RequestSummary summarize(ExecutionContext context, ResolvedGroup group, ClientRequest request,
+                                     ClientResponse response, RuntimeException normalized, RuntimeException mapped,
+                                     boolean includeHeaders, Redactor redactor) {
+        RuntimeException cause = normalized != null ? normalized : mapped;
+        int status = context.responseStatus();
+        RequestSummary.Outcome outcome = switch (cause) {
+            case null -> RequestSummary.Outcome.SUCCESS;
+            case HttpStatusException e -> RequestSummary.Outcome.HTTP_ERROR;
+            case ReqHelmeTimeoutException e -> RequestSummary.Outcome.TIMEOUT;
+            case ReqHelmeCancelledException e -> RequestSummary.Outcome.CANCELLED;
+            case AdmissionRejectedException e -> RequestSummary.Outcome.REJECTED;
+            case ExecutorRejectedException e -> RequestSummary.Outcome.REJECTED;
+            default -> RequestSummary.Outcome.FAILED;
+        };
+        RemoteOutcome remote = cause instanceof ReqHelmeException reqHelme ? reqHelme.getRemoteOutcome()
+                : cause != null ? RemoteOutcome.UNKNOWN
+                : status == 202 ? RemoteOutcome.ACCEPTED : RemoteOutcome.SUCCESS;
+        RuntimeException shown = mapped != null ? mapped : cause;
+        RequestSummary.Failure failureInfo = shown == null ? null
+                : new RequestSummary.Failure(shown.getClass().getName(), Redactor.sanitize(shown.getMessage()));
+        URI target = request != null ? request.uri() : uri;
+        return new RequestSummary(context.requestId(), config.clientName(), group == null ? null : group.name(),
+                method, target == null ? "<unresolved>" : ClientRequest.redactedUri(target).replace("?<redacted>", ""),
+                uriTemplate, status, outcome, remote, failureInfo,
+                Instant.now().minusNanos(context.elapsedNanos()), context.elapsed(), context.phaseDurations(),
+                includeHeaders && request != null ? redactor.redact(request.headers()) : null,
+                includeHeaders && response != null ? redactor.redact(response.headers()) : null);
     }
 
     private RuntimeException mapException(RuntimeException failure, ExecutionContext context) {

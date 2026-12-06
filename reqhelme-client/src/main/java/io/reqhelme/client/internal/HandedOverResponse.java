@@ -8,6 +8,7 @@ import io.reqhelme.core.ExecutionContext;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 /** Response owned by the caller (exchange without auto-close): closing it ends the request. */
 final class HandedOverResponse implements ClientResponse {
@@ -15,12 +16,15 @@ final class HandedOverResponse implements ClientResponse {
     private final ClientResponse delegate;
     private final AdmissionPermits permit;
     private final ExecutionContext context;
+    private final Consumer<Throwable> onFinish;
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    HandedOverResponse(ClientResponse delegate, AdmissionPermits permit, ExecutionContext context) {
+    HandedOverResponse(ClientResponse delegate, AdmissionPermits permit, ExecutionContext context,
+                       Consumer<Throwable> onFinish) {
         this.delegate = delegate;
         this.permit = permit;
         this.context = context;
+        this.onFinish = onFinish;
     }
 
     @Override
@@ -58,6 +62,7 @@ final class HandedOverResponse implements ClientResponse {
                 permit.close();
             }
             context.complete(failure);
+            onFinish.accept(failure);
         }
     }
 }

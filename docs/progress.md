@@ -1,10 +1,20 @@
 # Progress
 
+## 2026-12-07 — Batch 3: Phase 5 observability (part 1)
+
+```text
+Phase / status: IN PROGRESS. Batch 2 builds (owner report). Batch 3 written, not yet built.
+Covered: RequestSummary + RequestObserver, logging (TABLE/TREE/COMPACT/JSON/PRETTY_JSON, BASIC/HEADERS,
+         slow threshold, custom sink), mandatory redaction and log-injection sanitizing,
+         reqhelme-micrometer timer, Spring Boot wiring (MeterRegistry) and reqhelme.*.logging properties
+Evidence: none yet for this batch.
+Next: OpenTelemetry/Observation bridge, then Phase 6 resilience.
+```
+
 ## 2026-12-07 — Batch 2: Phase 2b, Phase 3/4 slices, transport security, Spring Boot module
 
 ```text
-Phase / status: IN PROGRESS. Batch 1 compiled successfully on the owner's machine (owner report).
-                Batch 2 is written, not yet compiled or tested.
+Phase / status: builds (owner report, 2026-12-07). Test counts not reported.
 Requirements covered:
   Phase 2b  multipart (streamed file parts), API version via path segment and media type parameter
   Phase 3   ContextPropagator (ThreadLocal, MDC-style maps), RequestResult (toResult/toResultAsync)
