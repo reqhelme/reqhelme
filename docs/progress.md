@@ -82,5 +82,6 @@ Covered: R01.1–R01.5, R02.1–R02.2, R02-X, R03.1–R03.2, R05.1, R15.1 (parti
 
 ### Deferred owner instruction
 
+- After implementation is finished, read `documentations/DEPLOYMENT_PROMPT.md` and apply it.
 - After all phases are finished, read `documentations/DOCUMENTATION_PROMPT.md` and apply it,
   including `GETTING_STARTED.md` and `COMPLETE_REFERENCE.md` (CONFIGURATION_PROMPT_2 §22).
