@@ -4,6 +4,8 @@ import io.github.reqhelme.client.ApiVersionInserter;
 import io.github.reqhelme.client.RedirectPolicy;
 import io.github.reqhelme.client.ReqHelmeClient;
 import io.github.reqhelme.client.auth.AuthProvider;
+import io.github.reqhelme.client.cache.InMemoryResponseCache;
+import io.github.reqhelme.client.cache.ResponseCache;
 import io.github.reqhelme.client.http.HostPattern;
 import io.github.reqhelme.client.uri.UriTemplate;
 import io.github.reqhelme.client.ResourceGroup;
@@ -104,6 +106,7 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
         RateLimitPolicy rateLimit;
         AuthProvider auth;
         List<String> authHosts = List.of();
+        ResponseCache responseCache;
 
         State copy() {
             State copy = new State();
@@ -146,6 +149,7 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
             copy.rateLimit = rateLimit;
             copy.auth = auth;
             copy.authHosts = authHosts;
+            copy.responseCache = responseCache;
             return copy;
         }
     }
@@ -524,6 +528,11 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
     }
 
     @Override
+    public ReqHelmeClient.Builder responseCache(ResponseCache cache) {
+        return with(b -> b.responseCache = cache);
+    }
+
+    @Override
     public ReqHelmeClient.Builder observer(RequestObserver observer) {
         List<RequestObserver> list = append(state.observers, Objects.requireNonNull(observer, "observer"));
         return with(b -> b.observers = list);
@@ -622,6 +631,8 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
                         : new BreakerRegistry(state.name, state.circuitBreaker, state.clock),
                 state.rateLimit == null ? null : new RateLimiter(state.rateLimit, state.clock),
                 authBinding(),
+                state.responseCache != null ? state.responseCache : InMemoryResponseCache.create(),
+                new Deduplicator(),
                 state.listener,
                 state.clock,
                 this);

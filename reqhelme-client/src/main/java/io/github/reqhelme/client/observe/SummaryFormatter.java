@@ -32,6 +32,9 @@ public final class SummaryFormatter {
         if (s.attempts() > 1) {
             sb.append(" attempts=").append(s.attempts());
         }
+        if (s.source() != RequestSummary.Source.NETWORK) {
+            sb.append(" source=").append(s.source());
+        }
         if (!s.phases().isEmpty()) {
             sb.append(" [");
             Iterator<Map.Entry<ExecutionPhase, Duration>> it = s.phases().entrySet().iterator();
@@ -65,6 +68,9 @@ public final class SummaryFormatter {
                 .append(" ms");
         if (s.attempts() > 1) {
             sb.append("  attempts ").append(s.attempts());
+        }
+        if (s.source() != RequestSummary.Source.NETWORK) {
+            sb.append("  source ").append(s.source());
         }
         sb.append('\n');
         ExecutionPhase slowest = s.slowestPhase();
@@ -127,6 +133,7 @@ public final class SummaryFormatter {
         j.field("startedAt", s.startedAt().toString());
         j.raw("elapsedMs", millis(s.elapsed()));
         j.number("attempts", s.attempts());
+        j.field("source", s.source().name());
         j.key("phasesMs");
         j.open();
         for (Map.Entry<ExecutionPhase, Duration> e : s.phases().entrySet()) {

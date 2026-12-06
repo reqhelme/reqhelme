@@ -4,6 +4,7 @@ import io.github.reqhelme.client.ApiVersionInserter;
 import io.github.reqhelme.client.RedirectPolicy;
 import io.github.reqhelme.client.ReqHelmeClient;
 import io.github.reqhelme.client.ResourceGroupResolver;
+import io.github.reqhelme.client.cache.ResponseCache;
 import io.github.reqhelme.client.context.ContextPropagator;
 import io.github.reqhelme.client.observe.RequestObserver;
 import io.github.reqhelme.client.resilience.RateLimiter;
@@ -61,6 +62,8 @@ record ClientConfig(
         BreakerRegistry breakers,
         RateLimiter rateLimiter,
         AuthBinding auth,
+        ResponseCache responseCache,
+        Deduplicator deduplicator,
         LifecycleListener listener,
         MonotonicClock clock,
         DefaultClientBuilder source) {

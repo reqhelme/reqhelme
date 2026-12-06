@@ -10,6 +10,7 @@ import io.github.reqhelme.client.observe.RequestSummary;
 import io.github.reqhelme.client.resilience.RetryPolicy;
 import io.github.reqhelme.client.RequestResult;
 import io.github.reqhelme.client.auth.AuthProvider;
+import io.github.reqhelme.client.cache.CacheFallbackTrigger;
 import io.github.reqhelme.client.context.ContextPropagator;
 import io.github.reqhelme.client.convert.MultipartData;
 import io.github.reqhelme.client.transport.HttpTransport;
@@ -58,6 +59,7 @@ import java.net.URI;
 import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
@@ -113,6 +115,7 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
     private LoggingOptions requestLogging;
     private RetryPolicy requestRetry;
     private AuthProvider requestAuth;
+    private CacheSettings cacheSettings = CacheSettings.NONE;
     private boolean noAuth;
     private boolean idempotent;
     private Duration recoveryBudget;
@@ -272,6 +275,55 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
         this.requestAuth = Objects.requireNonNull(provider, "provider");
         this.noAuth = false;
         return this;
+    }
+
+    @Override
+    public ReqHelmeClient.RequestBodySpec cache(Duration ttl) {
+        requireGet("cache");
+        cacheSettings = cacheSettings.withTtl(requirePositive(ttl, "ttl"));
+        return this;
+    }
+
+    @Override
+    public ReqHelmeClient.RequestBodySpec cacheFallback(Duration maxAge) {
+        return cacheFallback(maxAge, CacheFallbackTrigger.TIMEOUT);
+    }
+
+    @Override
+    public ReqHelmeClient.RequestBodySpec cacheFallback(Duration maxAge, CacheFallbackTrigger... triggers) {
+        requireGet("cacheFallback");
+        if (triggers.length == 0) {
+            throw new IllegalArgumentException("At least one fallback trigger is required");
+        }
+        cacheSettings = cacheSettings.withFallback(requirePositive(maxAge, "maxAge"), Set.of(triggers));
+        return this;
+    }
+
+    @Override
+    public ReqHelmeClient.RequestBodySpec cachePartition(String partition) {
+        cacheSettings = cacheSettings.withPartition(Objects.requireNonNull(partition, "partition"));
+        return this;
+    }
+
+    @Override
+    public ReqHelmeClient.RequestBodySpec deduplicate() {
+        requireGet("deduplicate");
+        cacheSettings = cacheSettings.withDeduplication();
+        return this;
+    }
+
+    private void requireGet(String feature) {
+        if (!HttpMethod.GET.equals(method)) {
+            throw new ReqHelmeConfigurationException(feature + " is only allowed for GET requests, not " + method);
+        }
+    }
+
+    private static Duration requirePositive(Duration value, String name) {
+        Objects.requireNonNull(value, name);
+        if (value.isNegative() || value.isZero()) {
+            throw new IllegalArgumentException(name + " must be positive");
+        }
+        return value;
     }
 
     @Override
@@ -466,8 +518,10 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
         ReqHelmeFuture<T> future = new ReqHelmeFuture<>(context);
         // The caller is completed at the deadline even if the worker is stuck in user code.
         // Handlers are user code, so they run on a virtual thread rather than the shared deadline timer.
-        context.cancellation().onCancel(() -> VirtualThreadExecutor.INSTANCE.execute(
-                () -> complete(future, context, mapException(context.failureFor(null), context), onFailure)));
+        if (cacheSettings.fallbackMaxAge() == null) {
+            context.cancellation().onCancel(() -> VirtualThreadExecutor.INSTANCE.execute(
+                    () -> complete(future, context, mapException(context.failureFor(null), context), onFailure)));
+        }
         context.armWatchdog(DeadlineScheduler.shared());
 
         List<ContextPropagator.Snapshot> snapshots = captureContext();
@@ -567,6 +621,7 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
         HandedOverResponse handedOver = null;
         RuntimeException normalized = null;
         RuntimeException failure = null;
+        ExecutionState state = new ExecutionState();
         try {
             context.enterPhase(ExecutionPhase.ADMISSION);
             permit = AdmissionPermits.acquire(group != null ? group.limiter() : config.limiter(),
@@ -589,22 +644,27 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
 
             context.enterPhase(ExecutionPhase.AWAIT_RESPONSE);
             response = new Chain(context, group != null ? group.transport() : config.transport(), 0,
-                    new AtomicBoolean()).proceed(request);
+                    new AtomicBoolean(), state).proceed(request);
             context.responseStatus(response.status().value());
-            context.checkActive();
+            // A stored response served after a timeout is immediate and was the agreed recovery.
+            if (!state.servedFallback()) {
+                context.checkActive();
+            }
 
             context.enterPhase(ExecutionPhase.READ_BODY);
             if (!closeResponse) {
                 ClientRequest sentRequest = request;
                 ClientResponse received = response;
                 handedOver = new HandedOverResponse(response, permit, context, error -> observe(context, group,
-                        sentRequest, received, error instanceof RuntimeException r ? r : null, null));
+                        sentRequest, received, error instanceof RuntimeException r ? r : null, null, state));
                 response = handedOver;
                 permit = null;
             }
             T result = handler.handle(request, response, context);
             // A result produced after the deadline is discarded: the deadline outcome wins.
-            context.checkActive();
+            if (!state.servedFallback()) {
+                context.checkActive();
+            }
             return result;
         } catch (Throwable t) {
             normalized = Failures.translate(t, context);
@@ -622,7 +682,7 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
                     permit.close();
                 }
                 context.complete(failure);
-                observe(context, group, request, response, normalized, failure);
+                observe(context, group, request, response, normalized, failure, state);
             }
         }
     }
@@ -632,7 +692,8 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
      * the summary costs nothing by default.
      */
     private void observe(ExecutionContext context, ResolvedGroup group, ClientRequest request,
-                         ClientResponse response, RuntimeException normalized, RuntimeException mapped) {
+                         ClientResponse response, RuntimeException normalized, RuntimeException mapped,
+                         ExecutionState state) {
         List<RequestObserver> observers = config.observers();
         LoggingObserver requestLogger = requestLogging == null ? null : new LoggingObserver(requestLogging);
         if (observers.isEmpty() && requestLogger == null) {
@@ -646,16 +707,17 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
             }
             if (observer.wantsHeaders()) {
                 withHeaders = withHeaders != null ? withHeaders
-                        : summarize(context, group, request, response, normalized, mapped, true, Redactor.defaults());
+                        : summarize(context, group, request, response, normalized, mapped, state, true,
+                        Redactor.defaults());
                 notify(observer, withHeaders);
             } else {
                 summary = summary != null ? summary
-                        : summarize(context, group, request, response, normalized, mapped, false, null);
+                        : summarize(context, group, request, response, normalized, mapped, state, false, null);
                 notify(observer, summary);
             }
         }
         if (requestLogger != null) {
-            notify(requestLogger, summarize(context, group, request, response, normalized, mapped,
+            notify(requestLogger, summarize(context, group, request, response, normalized, mapped, state,
                     requestLogger.wantsHeaders(), requestLogging.redactor()));
         }
     }
@@ -670,10 +732,11 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
 
     private RequestSummary summarize(ExecutionContext context, ResolvedGroup group, ClientRequest request,
                                      ClientResponse response, RuntimeException normalized, RuntimeException mapped,
-                                     boolean includeHeaders, Redactor redactor) {
-        RuntimeException cause = normalized != null ? normalized : mapped;
+                                     ExecutionState state, boolean includeHeaders, Redactor redactor) {
+        boolean recovered = state.servedFallback() && normalized == null && mapped == null;
+        RuntimeException cause = recovered ? state.recoveredFrom : normalized != null ? normalized : mapped;
         int status = context.responseStatus();
-        RequestSummary.Outcome outcome = switch (cause) {
+        RequestSummary.Outcome outcome = recovered ? RequestSummary.Outcome.RECOVERED : switch (cause) {
             case null -> RequestSummary.Outcome.SUCCESS;
             case HttpStatusException e -> RequestSummary.Outcome.HTTP_ERROR;
             case ReqHelmeTimeoutException e -> RequestSummary.Outcome.TIMEOUT;
@@ -685,7 +748,7 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
         RemoteOutcome remote = cause instanceof ReqHelmeException reqHelme ? reqHelme.getRemoteOutcome()
                 : cause != null ? RemoteOutcome.UNKNOWN
                 : status == 202 ? RemoteOutcome.ACCEPTED : RemoteOutcome.SUCCESS;
-        RuntimeException shown = mapped != null ? mapped : cause;
+        RuntimeException shown = !recovered && mapped != null ? mapped : cause;
         RequestSummary.Failure failureInfo = shown == null ? null
                 : new RequestSummary.Failure(shown.getClass().getName(), Redactor.sanitize(shown.getMessage()));
         URI target = request != null ? request.uri() : uri;
@@ -693,7 +756,7 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
                 method, target == null ? "<unresolved>" : ClientRequest.redactedUri(target).replace("?<redacted>", ""),
                 uriTemplate, status, outcome, remote, failureInfo,
                 Instant.now().minusNanos(context.elapsedNanos()), context.elapsed(), context.phaseDurations(),
-                context.attempts(),
+                context.attempts(), state.source,
                 includeHeaders && request != null ? redactor.redact(request.headers()) : null,
                 includeHeaders && response != null ? redactor.redact(response.headers()) : null);
     }
@@ -905,12 +968,15 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
         private final HttpTransport transport;
         private final int index;
         private final AtomicBoolean nonRepeatableSent;
+        private final ExecutionState state;
 
-        Chain(ExecutionContext context, HttpTransport transport, int index, AtomicBoolean nonRepeatableSent) {
+        Chain(ExecutionContext context, HttpTransport transport, int index, AtomicBoolean nonRepeatableSent,
+              ExecutionState state) {
             this.context = context;
             this.transport = transport;
             this.index = index;
             this.nonRepeatableSent = nonRepeatableSent;
+            this.state = state;
         }
 
         @Override
@@ -919,26 +985,35 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
             List<ClientInterceptor> interceptors = config.interceptors();
             if (index < interceptors.size()) {
                 return interceptors.get(index).intercept(request,
-                        new Chain(context, transport, index + 1, nonRepeatableSent));
+                        new Chain(context, transport, index + 1, nonRepeatableSent, state));
             }
-            return Attempts.execute(request, context, requestRetry != null ? requestRetry : config.retryPolicy(),
-                    config.retryBudget(), idempotent, config.breakers(), config.rateLimiter(),
-                    effectiveAuth(request.uri()), this::sendFollowingRedirects);
+            AuthProvider auth = effectiveAuth(request.uri());
+            RetryPolicy retry = requestRetry != null ? requestRetry : config.retryPolicy();
+            ResponseCaching.Network network = ctx -> Attempts.execute(request, ctx, retry, config.retryBudget(),
+                    idempotent, config.breakers(), config.rateLimiter(), auth,
+                    sent -> sendFollowingRedirects(ctx, sent));
+            if (!cacheSettings.active()) {
+                return network.send(context);
+            }
+            return ResponseCaching.execute(request, context, cacheSettings, config.responseCache(),
+                    config.deduplicator(), auth, state, Clock.systemUTC(), network);
         }
 
-        private ClientResponse sendFollowingRedirects(ClientRequest request) throws IOException {
-            ClientResponse response = send(request);
+        private ClientResponse sendFollowingRedirects(ExecutionContext ctx, ClientRequest request)
+                throws IOException {
+            ClientResponse response = send(ctx, request);
             if (config.redirectPolicy().follow()) {
-                response = RedirectFollower.follow(request, response, config.redirectPolicy(), context, this::send);
+                response = RedirectFollower.follow(request, response, config.redirectPolicy(), ctx,
+                        next -> send(ctx, next));
             }
             return response;
         }
 
-        private ClientResponse send(ClientRequest request) throws IOException {
+        private ClientResponse send(ExecutionContext ctx, ClientRequest request) throws IOException {
             if (!request.body().repeatable() && !nonRepeatableSent.compareAndSet(false, true)) {
                 throw new IllegalStateException("A non-repeatable request body cannot be sent more than once");
             }
-            ClientResponse response = transport.execute(request, context);
+            ClientResponse response = transport.execute(request, ctx);
             if (config.bufferPredicate() != null && config.bufferPredicate().test(request.uri(), request.method())) {
                 return BufferedClientResponse.buffer(response);
             }

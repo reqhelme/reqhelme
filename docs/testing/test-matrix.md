@@ -38,6 +38,10 @@ Status: **W** written, **R** run and passing, **P** planned.
 | Breaker/limiter units | threshold after minimum calls, half-open trials and close, failed trial reopens, ignored trial returns permit, concurrent trials bounded (20 reps), token bucket burst and spacing, backoff growth/cap | `CircuitBreakerAndRateLimiterTest` | W |
 | Authentication | host scoping and noAuth, base URL required, secrets never printed, 200 concurrent callers one acquisition, 401 invalidate + single replay, persistent 401 replayed once, failure backoff, refresh before expiry, OAuth2 client credentials, custom JSON login, token endpoint errors do not leak | `AuthTest` | W |
 | JSON reader | nested paths, escapes, malformed input not echoed, depth limit | `SimpleJsonTest` | W |
+| Caching | cache-first hit without network, expiry, timeout fallback reported RECOVERED, maxAge and no renewal, no entry -> normal failure, async fallback at deadline, identity and partition isolation, no-store, GET-only, gateway trigger opt-in, custom provider | `CachingTest` | W |
+| Dedup | 50 concurrent identical GETs -> 1 call, independent waiter deadlines, cancelling a waiter keeps the shared call | `CachingTest` | W |
+| Dependency isolation | build fails if Spring Security appears in any module (enforcer) | `pom.xml` enforcer | W |
+| Dashboard (Phase 10) | startup warning, path customization, context path, path conflict, redaction, read-only, works with and without Spring Security | — | P |
 | Stress | JCStress for Cancellation/limiter; JMH allocation per request | — | P |
 | All later phases | per master prompt section 10 | — | P |
 | End-to-end (Phase 16) | every implemented feature and the combinations in TEST_PROMPT.md §11, run against `examples/` apps on real sockets; automated vs manual vs untested reported separately | `examples/` | P |

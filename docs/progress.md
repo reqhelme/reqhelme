@@ -1,5 +1,16 @@
 # Progress
 
+## 2026-12-07 — Batch 7: Phase 8 caching and deduplication
+
+```text
+Phase / status: IN PROGRESS. Batch 6 builds (owner report). This batch is written, not yet built.
+Covered: GET-only cache-first and network-first cached fallback with owner TTLs, identity-aware keys,
+         no-store/Vary/private rules, RECOVERED outcome with original failure, async fallback at the
+         deadline, in-memory LRU cache + ResponseCache SPI, single-flight deduplication with
+         independent waiters; Spring Security ban in the enforcer; dashboard access decision (ADR-0014).
+Next: Phase 9 mocking and contracts.
+```
+
 ## 2026-12-07 — Batch 6: Phase 6 completion items and Phase 7 authentication (part 1)
 
 ```text

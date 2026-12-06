@@ -23,6 +23,10 @@ final class BufferedClientResponse implements ClientResponse {
         this.body = body;
     }
 
+    static ClientResponse of(HttpStatus status, HttpHeaders headers, byte[] body) {
+        return new BufferedClientResponse(status, headers, body);
+    }
+
     static ClientResponse buffer(ClientResponse response) throws IOException {
         try {
             byte[] bytes = response.body().readNBytes(MAX_BUFFERED_BYTES + 1);

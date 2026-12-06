@@ -30,18 +30,26 @@ import java.util.Map;
  * @param elapsed         total elapsed time
  * @param phases          measured phase durations; phases that did not run are absent
  * @param attempts        physical attempts (1 without retries; 0 if nothing was sent)
+ * @param source          where the result came from
  * @param requestHeaders  redacted request headers, or {@code null} unless requested
  * @param responseHeaders redacted response headers, or {@code null} unless requested
  */
 public record RequestSummary(String requestId, String clientName, String resourceGroup, HttpMethod method, String uri,
                              String uriTemplate, int status, Outcome outcome, RemoteOutcome remoteOutcome,
                              Failure failure, Instant startedAt, Duration elapsed,
-                             Map<ExecutionPhase, Duration> phases, int attempts, HttpHeaders requestHeaders,
+                             Map<ExecutionPhase, Duration> phases, int attempts, Source source, HttpHeaders requestHeaders,
                              HttpHeaders responseHeaders) {
 
     /** Caller-side outcome. */
     public enum Outcome {
-        SUCCESS, HTTP_ERROR, TIMEOUT, CANCELLED, REJECTED, FAILED
+        SUCCESS, HTTP_ERROR, TIMEOUT, CANCELLED, REJECTED, FAILED,
+        /** The request failed and a previous response was returned instead (see {@code failure}). */
+        RECOVERED
+    }
+
+    /** Origin of the returned response. */
+    public enum Source {
+        NETWORK, CACHE, CACHE_FALLBACK
     }
 
     /** Failure description; the message is already sanitized. */

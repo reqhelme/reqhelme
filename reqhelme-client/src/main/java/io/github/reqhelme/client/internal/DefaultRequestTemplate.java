@@ -116,6 +116,12 @@ final class DefaultRequestTemplate implements RequestTemplate {
     }
 
     @Override
+    public RequestTemplate cachePartition(String partition) {
+        Objects.requireNonNull(partition, "partition");
+        return then(spec -> spec.cachePartition(partition));
+    }
+
+    @Override
     public RequestTemplate recoveryBudget(Duration budget) {
         Objects.requireNonNull(budget, "budget");
         return then(spec -> spec.recoveryBudget(budget));

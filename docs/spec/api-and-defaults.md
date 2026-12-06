@@ -27,6 +27,9 @@
 | Circuit breaker | off; `.circuitBreaker()` = 50 % of last 100 (min 20), open 30 s, 5 trials, per client | per client | `CircuitBreakerPolicy.defaults()` |
 | Rate limit | off; no default quota | per client | `RateLimitPolicy` |
 | Fallback | none (failures throw) | per call | `bodyOrElse` |
+| Response cache | none used unless a GET calls `cache`/`cacheFallback`; storage = in-memory LRU, 1000 entries, 64 MiB / 1 MiB per entry | per client | `InMemoryResponseCache` |
+| Cache fallback triggers | timeouts only | per request | `CacheFallbackTrigger` |
+| Dashboard | off; `/reqhelme`; no built-in auth, restrict at network level | per application | ADR-0014 |
 | Retry budget | 20 % of requests + 10 retries/s per client | per client | `RetryPolicy.defaults()` |
 | Auth | none; when set, credentials only to the base URL origin or listed hosts | per client | `builder.auth(...)` |
 | Token cache | refresh 30 s before expiry (≤ half lifetime), 5 s skew, 10 s acquisition limit, 1 s failure backoff | per provider | `TokenCacheOptions.defaults()` |

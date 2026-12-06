@@ -1,6 +1,8 @@
 package io.github.reqhelme.client;
 
 import io.github.reqhelme.client.auth.AuthProvider;
+import io.github.reqhelme.client.cache.CacheFallbackTrigger;
+import io.github.reqhelme.client.cache.ResponseCache;
 import io.github.reqhelme.client.context.ContextPropagator;
 import io.github.reqhelme.client.convert.BodyConverter;
 import io.github.reqhelme.client.convert.TypeRef;
@@ -276,6 +278,9 @@ public interface ReqHelmeClient extends AutoCloseable {
         /** Authenticates requests to these hosts or origins ({@code api.example.com}, {@code *.example.com}, {@code https://host:8443}). */
         Builder auth(AuthProvider provider, String... hosts);
 
+        /** Storage for {@code cache}/{@code cacheFallback} (default: bounded in-memory cache per client). */
+        Builder responseCache(ResponseCache cache);
+
         /** Receives a summary of every completed request (metrics, custom sinks). */
         Builder observer(RequestObserver observer);
 
@@ -354,6 +359,29 @@ public interface ReqHelmeClient extends AutoCloseable {
 
         /** Sends this request without the client's credentials. */
         S noAuth();
+
+        /**
+         * GET only. Returns a stored response younger than {@code ttl} without any network call;
+         * otherwise calls the network and stores a successful (200) response. The TTL is yours to
+         * choose; nothing is cached by default.
+         */
+        S cache(Duration ttl);
+
+        /**
+         * GET only. Always calls the network first. If the call times out, the newest stored
+         * successful response younger than {@code maxAge} is returned instead and the request is
+         * reported as {@code RECOVERED}, keeping the original failure. Serving it never renews it.
+         */
+        S cacheFallback(Duration maxAge);
+
+        /** {@link #cacheFallback(Duration)} for the given failure kinds (default: timeouts only). */
+        S cacheFallback(Duration maxAge, CacheFallbackTrigger... triggers);
+
+        /** Separates cached and deduplicated responses by tenant or principal, e.g. {@code cachePartition(tenantId)}. */
+        S cachePartition(String partition);
+
+        /** GET only. Identical concurrent requests share one execution; each caller keeps its own deadline. */
+        S deduplicate();
 
         /** Retry policy for this request only. */
         S retry(RetryPolicy policy);

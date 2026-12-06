@@ -6,7 +6,7 @@ Source documents (owner, outside the repo):
 `ADDITIONAL_PROMPT_INTEGRATION.md` (extensibility, R16; the file ends mid-sentence at line 254),
 `THREAD_SAFETY_PROMPT.md` (R17), the architecture clarification of 2026-12-07 (R18),
 `CONFIGURATION_PROMPT.md` (R19), `CONFIGURATION_PROMPT_2.md` (R20) and
-`ANSWERS.md` (decisions; R16 restored sections 8-18; R21-R22), `DASHBOARD_PROMPT.md` (R11 path), `TEST_PROMPT.md` (R23) and
+`ANSWERS.md` (decisions; R16 restored sections 8-18; R21-R22), `DASHBOARD_PROMPT.md` (R11 path), `TEST_PROMPT.md` (R23), `DEPENDENCY_MANAGEMENT_PROMPT.md` and the owner's dashboard access decision (R24) and
 `DOCUMENTATION_PROMPT.md` (to be read after all phases are finished, per the owner).
 
 Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
@@ -32,9 +32,9 @@ Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
 | R05.1 | Bounded admission and queue per client | 4 | W (per client) | `ConcurrencyLimiter` |
 | R05.2 | Resource groups (pool, executor, limits), resolver, global limiter | 4 | W | `ResourceGroup`, `AdmissionPermits` |
 | R05.2b | Per-origin limits, priority queues, adaptive concurrency | 4 | P | |
-| R05.3 | Single-flight dedup | 8 | P | |
+| R05.3 | Single-flight dedup | 8 | W | ADR-0013 |
 | R06 | Native retry, breaker, bulkhead, rate limiter, fallback; Resilience4j adapter | 6 | W: retry, retry budget, per-attempt timeout, breaker, rate limiter, typed fallback, recovery budget; P: Resilience4j | ADR-0011 |
-| R07 | GET-only cache and cache fallback with explicit TTL | 8 | P | |
+| R07 | GET-only cache and cache fallback with explicit TTL | 8 | W | ADR-0013 |
 | R08 | Authentication and token lifecycle | 7 | W: providers, scoping, token cache, OAuth2 CC, custom JSON login, 401 replay; P: Spring Security adapter, HMAC signing, cert rotation, distributed tokens | ADR-0012 |
 | R09 | Remote async operations, reconciliation, idempotency | 12 | P | |
 | R10 | Lifecycle events, formats, masking, Micrometer/OTel | 5 | W: summaries, formats, redaction, Micrometer, Observation (tracing via Micrometer Tracing/OTel bridge); P: sampling, direct OTel without Micrometer | ADR-0009 |
@@ -56,6 +56,7 @@ Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
 | R22 | Transport spike: JDK vs OkHttp vs Apache HC5 with capability matrix and benchmarks before choosing the default | 13 (before alpha) | P | ADR-0002 |
 | R06.F | Fallback at deadline: immediate/preloaded only; optional recovery budget reserved inside the total deadline | 6, 8 | W (cache fallback P in Phase 8) | ADR-0011 |
 | R23 | Independent consumer validation: `examples/` with reqhelme-demo-service (8080, starter from the local Maven repo, later Central) and downstream-test-service (8081, deterministic fault/auth/cache/async/streaming/AI endpoints), IntelliJ `.http` files + env, scenario catalog with feature combinations, automated end-to-end tests, local load tests, DX review, run configurations; not published | 16 | P | roadmap Phase 16 |
+| R24 | No Spring Security dependency or interference (enforcer ban); dashboard on the app server at `/reqhelme`, no ReqHelme auth, network-level restriction by the operator, startup warning + README note | 1, 10 | W (ban); P (dashboard) | ADR-0014 |
 | R18 | Own pipeline, no RestTemplate/RestClient/WebClient underneath, no Reactor, pluggable transport, Spring reuse via adapters only | all | W | ADR-0003 |
 
 Acceptance criteria per area follow master prompt section 10 and `docs/testing/test-matrix.md`.

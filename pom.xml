@@ -191,6 +191,15 @@
                                     <version>[3.9,)</version>
                                 </requireMavenVersion>
                                 <dependencyConvergence/>
+                                <bannedDependencies>
+                                    <message>ReqHelme modules must not depend on Spring Security (directly or transitively).</message>
+                                    <searchTransitive>true</searchTransitive>
+                                    <excludes>
+                                        <exclude>org.springframework.security</exclude>
+                                        <exclude>org.springframework.boot:spring-boot-starter-security</exclude>
+                                        <exclude>org.springframework.boot:spring-boot-security</exclude>
+                                    </excludes>
+                                </bannedDependencies>
                                 <banDuplicatePomDependencyVersions/>
                             </rules>
                         </configuration>

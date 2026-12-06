@@ -14,9 +14,9 @@ security review, and a report in `progress.md`.
 | 5 | Observability and Spring Boot 4 starter (converter and JsonMapper reuse, properties) | done except sampling and Spring converter/interceptor adapters |
 | 6 | Resilience (native + Resilience4j adapter) | native resilience written; Resilience4j adapter pending |
 | 7 | Authentication | providers, token cache, OAuth2, custom login written; Spring Security adapter and signing pending |
-| 8 | GET cache and dedup | — |
+| 8 | GET cache and dedup | written (revalidation and cache adapters pending) |
 | 9 | Mocking and contracts | — |
-| 10 | Dashboard (public beta gate) | — |
+| 10 | Dashboard (public beta gate): `/reqhelme`, read-only, redacted, startup warning about network-level access, README note, path conflict detection | — |
 | 11 | Orchestration | — |
 | 12 | Remote operations and idempotency | — |
 | 13 | Streaming and advanced routing | — |

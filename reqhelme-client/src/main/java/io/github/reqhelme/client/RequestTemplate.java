@@ -51,6 +51,8 @@ public interface RequestTemplate {
 
     RequestTemplate auth(AuthProvider provider);
 
+    RequestTemplate cachePartition(String partition);
+
     RequestTemplate recoveryBudget(Duration budget);
 
     /** Converter consulted first in both directions. */

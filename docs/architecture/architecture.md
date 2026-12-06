@@ -122,8 +122,9 @@ relative links.
 | `/api/requests/{id}` | One request's redacted timeline and details |
 | `/api/config` | Effective, redacted client configuration and resource sharing |
 
-Everything is `GET` and read-only. Every page, asset and API route requires the configured
-authorization; enabling the dashboard without a way to secure it fails at startup. A base path that
-collides with an existing application mapping also fails at startup with the conflicting handler
-named. There is no alias for the earlier `/http-requests-info` path.
+Everything is `GET` and read-only, and all data is redacted. ReqHelme adds no authentication:
+restricting who can reach the path is done at the network level by the operator, and enabling the
+dashboard logs a warning saying so (ADR-0014). A base path that collides with an existing
+application mapping fails at startup with the conflicting handler named. There is no alias for the
+earlier `/http-requests-info` path.
 

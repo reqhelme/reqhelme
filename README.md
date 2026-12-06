@@ -77,6 +77,7 @@ The application's Jackson `JsonMapper` is reused automatically.
 | Context | Context propagation (ThreadLocal, MDC) into async calls; opt-in `RequestResult` that never throws. |
 | Observability | `.logging()` with table/tree/compact/JSON output and mandatory secret redaction; `RequestObserver` SPI; Micrometer timers and Observation (tracing). |
 | Resilience | Built-in retry with replay-safety rules and a retry budget, per-attempt timeouts, circuit breaker, rate limiter, typed fallbacks and recovery budgets, all inside the deadline. |
+| Caching | GET-only cache-first and cached fallback with your TTL, identity-aware keys, recovery reported as such; deduplication of identical concurrent GETs. |
 | Authentication | Bearer, basic, API key, OAuth2 client credentials and custom JSON login endpoints; cached tokens fetched once for concurrent callers, refreshed before expiry and replayed once on 401; credentials only sent to allowed hosts. |
 | RestClient parity | URI templates, headers, cookies, API versioning, interceptors, initializers, status handlers, `exchange`, `toEntity`, buffering. See [the parity matrix](docs/spec/restclient-parity.md). |
 
@@ -111,6 +112,14 @@ Requires JDK 25.
 - [RestClient parity](docs/spec/restclient-parity.md)
 - [Roadmap](docs/roadmap.md), [progress](docs/progress.md), [open questions](docs/open-questions.md)
 - [Test matrix](docs/testing/test-matrix.md)
+
+## Dashboard access
+
+The diagnostics dashboard (planned for Phase 10) is off by default and served by your application
+at `/reqhelme` when `reqhelme.dashboard.enabled=true`. ReqHelme does not add authentication to it:
+**restrict access at the network level** (firewall, ingress or reverse-proxy rules) so the path is
+reachable only from where you need it. A warning is logged at startup whenever it is enabled. It
+never requires Spring Security and never changes your application's security configuration.
 
 ## Contributing
 
