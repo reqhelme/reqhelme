@@ -40,6 +40,8 @@ public interface RequestTemplate {
 
     RequestTemplate executor(Executor executor);
 
+    RequestTemplate resourceGroup(String name);
+
     /** Converter consulted first in both directions. */
     RequestTemplate converter(BodyConverter converter);
 

@@ -30,7 +30,7 @@ Test IDs refer to test classes in `reqhelme-client/src/test`.
 | `defaultHeader/defaultHeaders` | same | W | |
 | `defaultCookie/defaultCookies` | same | W | |
 | `defaultApiVersion(Object)` | same | W | |
-| `apiVersionInserter(ApiVersionInserter)` | same (ReqHelme interface; header, query) | W | Path/media-type inserters: custom implementation now, built-ins P (2b) |
+| `apiVersionInserter(ApiVersionInserter)` | same (header, query, path segment, media type parameter) | W | |
 | `defaultRequest(Consumer)` | same | W | Applied when each spec is created |
 | `defaultStatusHandler(Predicate, ErrorHandler)` | `defaultStatusHandler(Predicate<HttpStatus>, ResponseErrorHandler)` | W | |
 | `defaultStatusHandler(ResponseErrorHandler)` (deprecated 7.1) | Spring adapter | P (5) | Not a parity target |
@@ -81,7 +81,7 @@ Test IDs refer to test classes in `reqhelme-client/src/test`.
 | `body(T, ParameterizedTypeReference)` | `body(T, TypeRef<T>)` | W | Spring PTR adapter P (5) |
 | `body(StreamingHttpOutputMessage.Body)` | `body(StreamingBody)` | W | `ReqHelmeClientTest.streamingBodyIsSentWithoutBuffering` |
 | `hint(String, Object)` | same | W | |
-| multipart bodies | `MultipartData` | P (2b) | |
+| multipart bodies | `MultipartData` (typed parts, per-part headers, streamed files) | W | `WorkloadAndContextTest.multipart*` |
 
 ## ResponseSpec
 

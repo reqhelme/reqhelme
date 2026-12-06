@@ -1,8 +1,11 @@
 package io.reqhelme.client.internal;
 
-import io.reqhelme.client.ApiVersionInserter;
 import io.reqhelme.client.ConvertibleResponse;
 import io.reqhelme.client.ReqHelmeClient;
+import io.reqhelme.client.RequestResult;
+import io.reqhelme.client.context.ContextPropagator;
+import io.reqhelme.client.convert.MultipartData;
+import io.reqhelme.client.transport.HttpTransport;
 import io.reqhelme.client.convert.BodyConverter;
 import io.reqhelme.client.convert.ConversionHints;
 import io.reqhelme.client.convert.ConverterRegistry;
@@ -24,7 +27,6 @@ import io.reqhelme.client.http.StreamingBody;
 import io.reqhelme.client.interceptor.ClientInterceptor;
 import io.reqhelme.client.interceptor.ClientRequestInitializer;
 import io.reqhelme.client.uri.UriBuilder;
-import io.reqhelme.core.ConcurrencyLimiter;
 import io.reqhelme.core.Deadline;
 import io.reqhelme.core.DeadlineScheduler;
 import io.reqhelme.core.ExecutionContext;
@@ -48,6 +50,7 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -60,6 +63,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -91,6 +95,7 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
     private long contentLength = -1;
     private Duration timeout;
     private Executor executor;
+    private String resourceGroupName;
 
     DefaultRequestSpec(ClientConfig config, HttpMethod method) {
         this.config = config;
@@ -237,6 +242,12 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
     }
 
     @Override
+    public ReqHelmeClient.RequestBodySpec resourceGroup(String name) {
+        this.resourceGroupName = Objects.requireNonNull(name, "name");
+        return this;
+    }
+
+    @Override
     public ReqHelmeClient.RequestBodySpec converter(BodyConverter converter) {
         requestConverters.add(Objects.requireNonNull(converter));
         responseConverters.add(converter);
@@ -346,7 +357,7 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
     public <T> CompletableFuture<T> exchangeAsync(ReqHelmeClient.ExchangeFunction<T> exchangeFunction) {
         Objects.requireNonNull(exchangeFunction, "exchangeFunction");
         return executeAsync(null, (request, response, context) ->
-                exchangeFunction.exchange(request, new DefaultConvertibleResponse(request, response)));
+                exchangeFunction.exchange(request, new DefaultConvertibleResponse(request, response)), null);
     }
 
     @FunctionalInterface
@@ -359,50 +370,132 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
     }
 
     private <T> T execute(Type acceptType, ResponseHandler<T> handler, boolean closeResponse) {
+        ResolvedGroup group = resolveGroup();
         ExecutionContext context = ExecutionContext.start(newDeadline(), config.listener(), ExecutionPhase.ADMISSION);
         context.armWatchdog(DeadlineScheduler.shared());
-        return run(context, acceptType, handler, closeResponse);
+        return run(context, group, acceptType, handler, closeResponse);
     }
 
-    private <T> CompletableFuture<T> executeAsync(Type acceptType, ResponseHandler<T> handler) {
+    /**
+     * Async execution. {@code onFailure}, when present, turns a failure into a value (used by
+     * {@code toResultAsync}) so the returned future still cancels the request.
+     */
+    private <T> CompletableFuture<T> executeAsync(Type acceptType, ResponseHandler<T> handler,
+                                                  BiFunction<ExecutionContext, RuntimeException, T> onFailure) {
+        ResolvedGroup group = resolveGroup();
         ExecutionContext context = ExecutionContext.start(newDeadline(), config.listener(), ExecutionPhase.QUEUED);
         ReqHelmeFuture<T> future = new ReqHelmeFuture<>(context);
         // The caller is completed at the deadline even if the worker is stuck in user code.
         // Handlers are user code, so they run on a virtual thread rather than the shared deadline timer.
         context.cancellation().onCancel(() -> VirtualThreadExecutor.INSTANCE.execute(
-                () -> future.completeExceptionally(mapException(context.failureFor(null), context))));
+                () -> complete(future, context, mapException(context.failureFor(null), context), onFailure)));
         context.armWatchdog(DeadlineScheduler.shared());
-        Executor target = executor != null ? executor : config.executor();
+
+        List<ContextPropagator.Snapshot> snapshots = captureContext();
+        Executor target = executor != null ? executor : group != null ? group.executor() : config.executor();
         try {
             target.execute(() -> {
+                List<ContextPropagator.Scope> scopes = restoreContext(snapshots);
                 try {
-                    future.complete(run(context, acceptType, handler, true));
+                    future.complete(run(context, group, acceptType, handler, true));
+                } catch (RuntimeException e) {
+                    complete(future, context, e, onFailure);
                 } catch (Throwable t) {
                     future.completeExceptionally(t);
+                } finally {
+                    closeScopes(scopes);
                 }
             });
         } catch (RejectedExecutionException e) {
             ExecutorRejectedException rejected = new ExecutorRejectedException(context.requestId(), e);
             context.complete(rejected);
-            future.completeExceptionally(rejected);
+            complete(future, context, mapException(rejected, context), onFailure);
         }
         return future;
     }
 
-    private <T> T run(ExecutionContext context, Type acceptType, ResponseHandler<T> handler, boolean closeResponse) {
-        ConcurrencyLimiter.Permit permit = null;
+    private static <T> void complete(CompletableFuture<T> future, ExecutionContext context, RuntimeException failure,
+                                     BiFunction<ExecutionContext, RuntimeException, T> onFailure) {
+        if (onFailure == null) {
+            future.completeExceptionally(failure);
+        } else {
+            future.complete(onFailure.apply(context, failure));
+        }
+    }
+
+    private List<ContextPropagator.Snapshot> captureContext() {
+        List<ContextPropagator> propagators = config.contextPropagators();
+        if (propagators.isEmpty()) {
+            return List.of();
+        }
+        List<ContextPropagator.Snapshot> snapshots = new ArrayList<>(propagators.size());
+        for (ContextPropagator propagator : propagators) {
+            snapshots.add(propagator.capture());
+        }
+        return snapshots;
+    }
+
+    private static List<ContextPropagator.Scope> restoreContext(List<ContextPropagator.Snapshot> snapshots) {
+        if (snapshots.isEmpty()) {
+            return List.of();
+        }
+        List<ContextPropagator.Scope> scopes = new ArrayList<>(snapshots.size());
+        try {
+            for (ContextPropagator.Snapshot snapshot : snapshots) {
+                scopes.add(snapshot.restore());
+            }
+        } catch (RuntimeException e) {
+            closeScopes(scopes);
+            throw e;
+        }
+        return scopes;
+    }
+
+    private static void closeScopes(List<ContextPropagator.Scope> scopes) {
+        for (int i = scopes.size() - 1; i >= 0; i--) {
+            try {
+                scopes.get(i).close();
+            } catch (RuntimeException ignored) {
+                // one failing propagator must not prevent restoring the others
+            }
+        }
+    }
+
+    private ResolvedGroup resolveGroup() {
+        String name = resourceGroupName;
+        if (name == null && config.groupResolver() != null) {
+            name = config.groupResolver().resolve(method, uri, Collections.unmodifiableMap(attributes));
+        }
+        if (name == null) {
+            return null;
+        }
+        ResolvedGroup group = config.resourceGroups().get(name);
+        if (group == null) {
+            throw new ReqHelmeConfigurationException("Unknown resource group: " + name);
+        }
+        return group;
+    }
+
+    private <T> T run(ExecutionContext context, ResolvedGroup group, Type acceptType, ResponseHandler<T> handler,
+                      boolean closeResponse) {
+        AdmissionPermits permit = null;
         ClientResponse response = null;
         HandedOverResponse handedOver = null;
         RuntimeException failure = null;
         try {
             context.enterPhase(ExecutionPhase.ADMISSION);
-            permit = config.limiter().acquire(context);
+            permit = AdmissionPermits.acquire(group != null ? group.limiter() : config.limiter(),
+                    config.globalLimiter(), context);
 
             context.enterPhase(ExecutionPhase.PREPARE);
             ClientRequest.Builder builder = prepare(context, acceptType);
 
             context.enterPhase(ExecutionPhase.SERIALIZE);
             builder.body(serialize(builder.headers(), context.requestId()));
+            Object version = effectiveApiVersion();
+            if (version != null) {
+                config.apiVersionInserter().insertVersion(version, builder.headers());
+            }
             for (ClientRequestInitializer initializer : config.initializers()) {
                 initializer.initialize(builder);
             }
@@ -410,7 +503,8 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
             context.checkActive();
 
             context.enterPhase(ExecutionPhase.AWAIT_RESPONSE);
-            response = new Chain(context, 0, new AtomicBoolean()).proceed(request);
+            response = new Chain(context, group != null ? group.transport() : config.transport(), 0,
+                    new AtomicBoolean()).proceed(request);
             context.responseStatus(response.status().value());
             context.checkActive();
 
@@ -499,14 +593,9 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
             merged.set(HttpHeaders.COOKIE, existing == null ? cookieHeader : existing + "; " + cookieHeader);
         }
 
-        Object version = apiVersion == UNSET ? config.defaultApiVersion() : apiVersion;
+        Object version = effectiveApiVersion();
         if (version != null) {
-            ApiVersionInserter inserter = config.apiVersionInserter();
-            if (inserter == null) {
-                throw new ReqHelmeConfigurationException("An API version was set but no ApiVersionInserter is configured");
-            }
-            target = inserter.insertVersion(version, target);
-            inserter.insertVersion(version, merged);
+            target = config.apiVersionInserter().insertVersion(version, target);
         }
 
         if (acceptType != null && !merged.contains(HttpHeaders.ACCEPT)) {
@@ -521,6 +610,14 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
                 .headers(merged);
         builder.attributes().putAll(attributes);
         return builder;
+    }
+
+    private Object effectiveApiVersion() {
+        Object version = apiVersion == UNSET ? config.defaultApiVersion() : apiVersion;
+        if (version != null && config.apiVersionInserter() == null) {
+            throw new ReqHelmeConfigurationException("An API version was set but no ApiVersionInserter is configured");
+        }
+        return version;
     }
 
     private static void validateTarget(URI target) {
@@ -561,6 +658,21 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
         if (body instanceof InputStream stream) {
             defaultContentType(requestHeaders, MediaType.APPLICATION_OCTET_STREAM);
             return RequestBody.ofStream(stream::transferTo, contentLength);
+        }
+        if (body instanceof MultipartData multipart) {
+            MultipartWriter writer = new MultipartWriter(multipart, writeConverters(), conversionHints());
+            requestHeaders.setContentType(writer.contentType());
+            if (writer.hasStreamingParts()) {
+                return RequestBody.ofStream(writer::writeTo, -1);
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream(1024);
+            try {
+                writer.writeTo(out);
+            } catch (IOException e) {
+                throw new ConversionException(ConversionException.Direction.SERIALIZE,
+                        "Failed to write multipart body", e, requestId);
+            }
+            return RequestBody.ofBytes(out.toByteArray());
         }
 
         MediaType requested;
@@ -615,11 +727,13 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
 
     private final class Chain implements ClientInterceptor.Chain {
         private final ExecutionContext context;
+        private final HttpTransport transport;
         private final int index;
         private final AtomicBoolean nonRepeatableSent;
 
-        Chain(ExecutionContext context, int index, AtomicBoolean nonRepeatableSent) {
+        Chain(ExecutionContext context, HttpTransport transport, int index, AtomicBoolean nonRepeatableSent) {
             this.context = context;
+            this.transport = transport;
             this.index = index;
             this.nonRepeatableSent = nonRepeatableSent;
         }
@@ -629,12 +743,21 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
             context.checkActive();
             List<ClientInterceptor> interceptors = config.interceptors();
             if (index < interceptors.size()) {
-                return interceptors.get(index).intercept(request, new Chain(context, index + 1, nonRepeatableSent));
+                return interceptors.get(index).intercept(request,
+                        new Chain(context, transport, index + 1, nonRepeatableSent));
             }
+            ClientResponse response = send(request);
+            if (config.redirectPolicy().follow()) {
+                response = RedirectFollower.follow(request, response, config.redirectPolicy(), context, this::send);
+            }
+            return response;
+        }
+
+        private ClientResponse send(ClientRequest request) throws IOException {
             if (!request.body().repeatable() && !nonRepeatableSent.compareAndSet(false, true)) {
                 throw new IllegalStateException("A non-repeatable request body cannot be sent more than once");
             }
-            ClientResponse response = config.transport().execute(request, context);
+            ClientResponse response = transport.execute(request, context);
             if (config.bufferPredicate() != null && config.bufferPredicate().test(request.uri(), request.method())) {
                 return BufferedClientResponse.buffer(response);
             }
@@ -797,27 +920,81 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
 
         @Override
         public <T> CompletableFuture<T> bodyAsync(Class<T> bodyType) {
-            return executeAsync(bodyType, bodyHandler(bodyType, false));
+            return executeAsync(bodyType, bodyHandler(bodyType, false), null);
         }
 
         @Override
         public <T> CompletableFuture<T> bodyAsync(TypeRef<T> bodyType) {
-            return executeAsync(bodyType.getType(), bodyHandler(bodyType.getType(), false));
+            return executeAsync(bodyType.getType(), bodyHandler(bodyType.getType(), false), null);
         }
 
         @Override
         public <T> CompletableFuture<ResponseEntity<T>> toEntityAsync(Class<T> bodyType) {
-            return executeAsync(bodyType, entityHandler(bodyType));
+            return executeAsync(bodyType, entityHandler(bodyType), null);
         }
 
         @Override
         public <T> CompletableFuture<ResponseEntity<T>> toEntityAsync(TypeRef<T> bodyType) {
-            return executeAsync(bodyType.getType(), entityHandler(bodyType.getType()));
+            return executeAsync(bodyType.getType(), entityHandler(bodyType.getType()), null);
         }
 
         @Override
         public CompletableFuture<ResponseEntity<Void>> toBodilessEntityAsync() {
-            return executeAsync(null, bodilessHandler());
+            return executeAsync(null, bodilessHandler(), null);
+        }
+
+        @Override
+        public <T> RequestResult<T> toResult(Class<T> bodyType) {
+            return result(bodyType);
+        }
+
+        @Override
+        public <T> RequestResult<T> toResult(TypeRef<T> bodyType) {
+            return result(bodyType.getType());
+        }
+
+        @Override
+        public <T> CompletableFuture<RequestResult<T>> toResultAsync(Class<T> bodyType) {
+            ResponseHandler<T> handler = bodyHandler(bodyType, false);
+            return executeAsync(bodyType, (request, response, context) -> {
+                T body = handler.handle(request, response, context);
+                return RequestResult.of(body, response.status(), response.headers(), null, context.requestId(),
+                        context.elapsed(), context.phaseDurations());
+            }, this::failureResult);
+        }
+
+        private <T> RequestResult<T> result(Type type) {
+            ResolvedGroup group = resolveGroup();
+            ExecutionContext context = ExecutionContext.start(newDeadline(), config.listener(),
+                    ExecutionPhase.ADMISSION);
+            context.armWatchdog(DeadlineScheduler.shared());
+            ResponseHandler<T> handler = bodyHandler(type, false);
+            HttpStatus[] status = new HttpStatus[1];
+            HttpHeaders[] responseHeaders = new HttpHeaders[1];
+            try {
+                T body = run(context, group, type, (request, response, ctx) -> {
+                    status[0] = response.status();
+                    responseHeaders[0] = response.headers();
+                    return handler.handle(request, response, ctx);
+                }, true);
+                return RequestResult.of(body, status[0], responseHeaders[0], null, context.requestId(),
+                        context.elapsed(), context.phaseDurations());
+            } catch (RuntimeException e) {
+                return failureResult(context, e);
+            }
+        }
+
+        private <T> RequestResult<T> failureResult(ExecutionContext context, RuntimeException failure) {
+            HttpStatus status = null;
+            HttpHeaders responseHeaders = null;
+            if (failure instanceof HttpStatusException statusException) {
+                status = statusException.getStatus();
+                responseHeaders = statusException.getResponseHeaders();
+            } else if (context.responseStatus() > 0) {
+                status = HttpStatus.of(context.responseStatus());
+            }
+            return RequestResult.of(null, status, responseHeaders, failure, context.requestId(), context.elapsed(),
+                    context.phaseDurations());
         }
 
         private <T> ResponseHandler<T> bodyHandler(Type type, boolean required) {

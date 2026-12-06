@@ -1,7 +1,11 @@
 package io.reqhelme.client.internal;
 
 import io.reqhelme.client.ApiVersionInserter;
+import io.reqhelme.client.RedirectPolicy;
 import io.reqhelme.client.ReqHelmeClient;
+import io.reqhelme.client.ResourceGroup;
+import io.reqhelme.client.ResourceGroupResolver;
+import io.reqhelme.client.context.ContextPropagator;
 import io.reqhelme.client.convert.BodyConverter;
 import io.reqhelme.client.convert.ConverterRegistry;
 import io.reqhelme.client.error.ExceptionHandlers;
@@ -13,7 +17,9 @@ import io.reqhelme.client.http.HttpStatus;
 import io.reqhelme.client.interceptor.ClientInterceptor;
 import io.reqhelme.client.interceptor.ClientRequestInitializer;
 import io.reqhelme.client.transport.HttpTransport;
-import io.reqhelme.client.transport.jdk.JdkHttpTransport;
+import io.reqhelme.client.transport.ProxySettings;
+import io.reqhelme.client.transport.TlsSettings;
+import io.reqhelme.client.transport.TransportOptions;
 import io.reqhelme.client.uri.DefaultUriBuilderFactory;
 import io.reqhelme.client.uri.UriBuilderFactory;
 import io.reqhelme.core.ConcurrencyLimiter;
@@ -21,6 +27,7 @@ import io.reqhelme.core.MonotonicClock;
 import io.reqhelme.core.event.LifecycleListener;
 import io.reqhelme.core.exception.ReqHelmeConfigurationException;
 
+import javax.net.ssl.SSLContext;
 import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -34,6 +41,7 @@ import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 /**
  * Immutable client builder. Every method returns a new builder; unchanged collections are shared
@@ -66,15 +74,18 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
         boolean discoverConverters = true;
         BiPredicate<URI, HttpMethod> bufferPredicate;
         HttpTransport transport;
-        HttpTransport inheritedTransport;
         Duration timeout = DEFAULT_TIMEOUT;
-        Duration connectTimeout;
-        Duration readInactivityTimeout;
+        TransportOptions transportOptions;
+        RedirectPolicy redirectPolicy = RedirectPolicy.NONE;
         int maxConcurrentRequests = DEFAULT_MAX_CONCURRENT;
         int maxQueuedRequests = DEFAULT_MAX_QUEUED;
         Executor executor;
         LifecycleListener listener = LifecycleListener.NOOP;
         MonotonicClock clock = MonotonicClock.system();
+        List<ResourceGroup> resourceGroups = List.of();
+        ResourceGroupResolver groupResolver;
+        List<ContextPropagator> contextPropagators = List.of();
+        ConcurrencyLimiter globalLimiter = GlobalLimits.DEFAULT;
 
         State copy() {
             State copy = new State();
@@ -98,15 +109,18 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
             copy.discoverConverters = discoverConverters;
             copy.bufferPredicate = bufferPredicate;
             copy.transport = transport;
-            copy.inheritedTransport = inheritedTransport;
             copy.timeout = timeout;
-            copy.connectTimeout = connectTimeout;
-            copy.readInactivityTimeout = readInactivityTimeout;
+            copy.transportOptions = transportOptions;
+            copy.redirectPolicy = redirectPolicy;
             copy.maxConcurrentRequests = maxConcurrentRequests;
             copy.maxQueuedRequests = maxQueuedRequests;
             copy.executor = executor;
             copy.listener = listener;
             copy.clock = clock;
+            copy.resourceGroups = resourceGroups;
+            copy.groupResolver = groupResolver;
+            copy.contextPropagators = contextPropagators;
+            copy.globalLimiter = globalLimiter;
             return copy;
         }
     }
@@ -314,13 +328,65 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
     @Override
     public ReqHelmeClient.Builder connectTimeout(Duration connectTimeout) {
         Duration value = requirePositive(connectTimeout, "connectTimeout");
-        return with(b -> b.connectTimeout = value);
+        return withOptions(options -> options.withConnectTimeout(value));
     }
 
     @Override
     public ReqHelmeClient.Builder readInactivityTimeout(Duration readInactivityTimeout) {
         Duration value = requirePositive(readInactivityTimeout, "readInactivityTimeout");
-        return with(b -> b.readInactivityTimeout = value);
+        return withOptions(options -> options.withReadInactivityTimeout(value));
+    }
+
+    @Override
+    public ReqHelmeClient.Builder ssl(UnaryOperator<TlsSettings> customizer) {
+        Objects.requireNonNull(customizer, "customizer");
+        return withOptions(options -> options.withTls(
+                Objects.requireNonNull(customizer.apply(options.tls()), "customizer returned null")));
+    }
+
+    @Override
+    public ReqHelmeClient.Builder sslContext(SSLContext sslContext) {
+        Objects.requireNonNull(sslContext, "sslContext");
+        return ssl(tls -> tls.sslContext(sslContext));
+    }
+
+    @Override
+    public ReqHelmeClient.Builder proxy(ProxySettings proxy) {
+        Objects.requireNonNull(proxy, "proxy");
+        return withOptions(options -> options.withProxy(proxy));
+    }
+
+    @Override
+    public ReqHelmeClient.Builder http2(boolean enabled) {
+        return withOptions(options -> options.withHttp2(enabled));
+    }
+
+    @Override
+    public ReqHelmeClient.Builder maxResponseBodySize(long bytes) {
+        return withOptions(options -> options.withMaxResponseBodyBytes(bytes));
+    }
+
+    @Override
+    public ReqHelmeClient.Builder transportOptions(TransportOptions options) {
+        Objects.requireNonNull(options, "options");
+        return with(b -> b.transportOptions = options);
+    }
+
+    @Override
+    public ReqHelmeClient.Builder redirects(RedirectPolicy policy) {
+        Objects.requireNonNull(policy, "policy");
+        return with(b -> b.redirectPolicy = policy);
+    }
+
+    private DefaultClientBuilder withOptions(UnaryOperator<TransportOptions> change) {
+        TransportOptions current = state.transportOptions != null ? state.transportOptions : TransportOptions.DEFAULTS;
+        TransportOptions updated;
+        try {
+            updated = change.apply(current);
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            throw new ReqHelmeConfigurationException(e.getMessage(), e);
+        }
+        return with(b -> b.transportOptions = updated);
     }
 
     @Override
@@ -357,20 +423,43 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
     }
 
     @Override
+    public ReqHelmeClient.Builder resourceGroup(ResourceGroup group) {
+        Objects.requireNonNull(group, "group");
+        if (state.resourceGroups.stream().anyMatch(g -> g.name().equals(group.name()))) {
+            throw new ReqHelmeConfigurationException("Duplicate resource group: " + group.name());
+        }
+        List<ResourceGroup> groups = append(state.resourceGroups, group);
+        return with(b -> b.resourceGroups = groups);
+    }
+
+    @Override
+    public ReqHelmeClient.Builder resourceGroupResolver(ResourceGroupResolver resolver) {
+        return with(b -> b.groupResolver = resolver);
+    }
+
+    @Override
+    public ReqHelmeClient.Builder contextPropagator(ContextPropagator propagator) {
+        List<ContextPropagator> list = append(state.contextPropagators, Objects.requireNonNull(propagator));
+        return with(b -> b.contextPropagators = list);
+    }
+
+    @Override
+    public ReqHelmeClient.Builder globalLimiter(ConcurrencyLimiter limiter) {
+        return with(b -> b.globalLimiter = limiter);
+    }
+
+    @Override
     public ReqHelmeClient.Builder apply(Function<ReqHelmeClient.Builder, ReqHelmeClient.Builder> customizer) {
         return Objects.requireNonNull(customizer.apply(this), "customizer returned null");
     }
 
-    /** Builder for {@code mutate()}: shares the existing transport unless transport settings change. */
-    DefaultClientBuilder derive(HttpTransport existingTransport) {
-        if (state.transport != null) {
-            return this;
-        }
-        return with(b -> {
-            b.inheritedTransport = existingTransport;
-            b.connectTimeout = null;
-            b.readInactivityTimeout = null;
-        });
+    /**
+     * Builder for {@code mutate()}. Equal transport options resolve to the same pooled transport
+     * through the registry, so a derived client shares connections without depending on the
+     * original client staying open.
+     */
+    DefaultClientBuilder derive() {
+        return this;
     }
 
     @Override
@@ -384,30 +473,29 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
                 : ConverterRegistry.defaults(state.discoverConverters);
         ConverterRegistry base = ConverterRegistry.of(shared);
 
+        TransportOptions options = state.transportOptions != null ? state.transportOptions : TransportOptions.DEFAULTS;
         HttpTransport effectiveTransport;
-        boolean owned;
-        boolean customTimeouts = state.connectTimeout != null || state.readInactivityTimeout != null;
+        Runnable releaseTransport;
         if (state.transport != null) {
-            if (customTimeouts) {
-                throw new ReqHelmeConfigurationException(
-                        "connectTimeout/readInactivityTimeout configure the default transport; "
-                                + "configure them on the custom transport instead");
+            if (state.transportOptions != null) {
+                throw new ReqHelmeConfigurationException("Transport options (timeouts, TLS, proxy, HTTP version, "
+                        + "body size) configure the built-in transport; configure them on the custom transport instead");
             }
             effectiveTransport = state.transport;
-            owned = false;
-        } else if (customTimeouts) {
-            JdkHttpTransport.Options defaults = JdkHttpTransport.Options.DEFAULTS;
-            effectiveTransport = JdkHttpTransport.create(new JdkHttpTransport.Options(
-                    state.connectTimeout != null ? state.connectTimeout : defaults.connectTimeout(),
-                    state.readInactivityTimeout != null ? state.readInactivityTimeout : defaults.readInactivityTimeout(),
-                    defaults.http2()));
-            owned = true;
-        } else if (state.inheritedTransport != null) {
-            effectiveTransport = state.inheritedTransport;
-            owned = false;
+            releaseTransport = () -> { };
         } else {
-            effectiveTransport = JdkHttpTransport.shared();
-            owned = false;
+            TransportRegistry.Lease lease = acquireTransport(options, null);
+            effectiveTransport = lease.transport();
+            releaseTransport = lease.release();
+        }
+
+        Executor clientExecutor = state.executor != null ? state.executor : VirtualThreadExecutor.INSTANCE;
+        Map<String, ResolvedGroup> groups;
+        try {
+            groups = resolveGroups(effectiveTransport, options, clientExecutor);
+        } catch (RuntimeException e) {
+            releaseTransport.run();
+            throw e;
         }
 
         ClientConfig config = new ClientConfig(
@@ -426,15 +514,66 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
                 base.withFirst(state.responseConverters),
                 state.bufferPredicate,
                 effectiveTransport,
-                owned,
+                releaseTransport,
+                state.redirectPolicy,
                 state.timeout,
-                state.executor != null ? state.executor : VirtualThreadExecutor.INSTANCE,
+                clientExecutor,
                 new ConcurrencyLimiter(state.name == null ? "client" : state.name, state.maxConcurrentRequests,
                         state.maxQueuedRequests),
+                state.globalLimiter,
+                groups,
+                state.groupResolver,
+                state.contextPropagators,
                 state.listener,
                 state.clock,
                 this);
         return new DefaultReqHelmeClient(config);
+    }
+
+    private Map<String, ResolvedGroup> resolveGroups(HttpTransport clientTransport, TransportOptions clientOptions,
+                                                     Executor clientExecutor) {
+        if (state.resourceGroups.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, ResolvedGroup> resolved = new LinkedHashMap<>();
+        try {
+            for (ResourceGroup group : state.resourceGroups) {
+                HttpTransport groupTransport;
+                Runnable release = () -> { };
+                if (group.transport() != null) {
+                    groupTransport = group.transport();
+                } else if (group.isSharedConnections() && !group.hasTransportOverrides()) {
+                    groupTransport = clientTransport;
+                } else {
+                    TransportOptions groupOptions;
+                    try {
+                        groupOptions = group.applyOverrides(clientOptions);
+                    } catch (IllegalStateException | IllegalArgumentException e) {
+                        throw new ReqHelmeConfigurationException("Resource group '" + group.name() + "': "
+                                + e.getMessage(), e);
+                    }
+                    TransportRegistry.Lease lease = acquireTransport(groupOptions,
+                            group.isSharedConnections() ? null : new Object());
+                    groupTransport = lease.transport();
+                    release = lease.release();
+                }
+                resolved.put(group.name(), new ResolvedGroup(group.name(), groupTransport, release,
+                        group.executor() != null ? group.executor() : clientExecutor,
+                        new ConcurrencyLimiter(group.name(), group.maxConcurrentRequests(), group.maxQueuedRequests())));
+            }
+        } catch (RuntimeException e) {
+            resolved.values().forEach(g -> g.release().run());
+            throw e;
+        }
+        return Collections.unmodifiableMap(resolved);
+    }
+
+    private static TransportRegistry.Lease acquireTransport(TransportOptions options, Object isolationKey) {
+        try {
+            return TransportRegistry.SHARED.acquire(options, isolationKey);
+        } catch (IllegalStateException e) {
+            throw new ReqHelmeConfigurationException(e.getMessage(), e);
+        }
     }
 
     private static <T> List<T> append(List<T> list, T item) {

@@ -1,5 +1,6 @@
 package io.reqhelme.client;
 
+import io.reqhelme.client.context.ContextPropagator;
 import io.reqhelme.client.convert.BodyConverter;
 import io.reqhelme.client.convert.TypeRef;
 import io.reqhelme.client.error.ExceptionHandlers;
@@ -16,11 +17,16 @@ import io.reqhelme.client.interceptor.ClientInterceptor;
 import io.reqhelme.client.interceptor.ClientRequestInitializer;
 import io.reqhelme.client.internal.DefaultClientBuilder;
 import io.reqhelme.client.transport.HttpTransport;
+import io.reqhelme.client.transport.ProxySettings;
+import io.reqhelme.client.transport.TlsSettings;
+import io.reqhelme.client.transport.TransportOptions;
 import io.reqhelme.client.uri.UriBuilder;
 import io.reqhelme.client.uri.UriBuilderFactory;
+import io.reqhelme.core.ConcurrencyLimiter;
 import io.reqhelme.core.MonotonicClock;
 import io.reqhelme.core.event.LifecycleListener;
 
+import javax.net.ssl.SSLContext;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.Charset;
@@ -34,6 +40,7 @@ import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 /**
  * Immutable, thread-safe HTTP client. Create once and reuse; request specs returned by the verb
@@ -186,6 +193,30 @@ public interface ReqHelmeClient extends AutoCloseable {
         /** Maximum gap between received body chunks for the default transport (default 15s). */
         Builder readInactivityTimeout(Duration readInactivityTimeout);
 
+        /**
+         * TLS settings, e.g. {@code .ssl(tls -> tls.trustStore(privateCa))}. Secure by default;
+         * see {@link TlsSettings} for the verification switches and their risks.
+         */
+        Builder ssl(UnaryOperator<TlsSettings> customizer);
+
+        /** Uses an existing SSLContext as-is. */
+        Builder sslContext(SSLContext sslContext);
+
+        /** Proxy settings (default: the JVM proxy configuration). */
+        Builder proxy(ProxySettings proxy);
+
+        /** Prefer HTTP/2 with HTTP/1.1 fallback (default {@code true}). */
+        Builder http2(boolean enabled);
+
+        /** Responses with larger bodies fail with {@code ResponseTooLargeException} (default: no limit). */
+        Builder maxResponseBodySize(long bytes);
+
+        /** Replaces all built-in transport settings at once. */
+        Builder transportOptions(TransportOptions options);
+
+        /** Redirect handling (default: redirects are not followed). */
+        Builder redirects(RedirectPolicy policy);
+
         /** Maximum concurrently executing requests of this client (default 100). */
         Builder maxConcurrentRequests(int maxConcurrentRequests);
 
@@ -199,6 +230,21 @@ public interface ReqHelmeClient extends AutoCloseable {
 
         /** Monotonic clock (tests). */
         Builder clock(MonotonicClock clock);
+
+        /** Registers a named workload group with its own pool, executor and limits. */
+        Builder resourceGroup(ResourceGroup group);
+
+        /** Picks a group for requests that did not name one. */
+        Builder resourceGroupResolver(ResourceGroupResolver resolver);
+
+        /** Propagates thread-bound context (MDC, tenant, ...) into async executions. */
+        Builder contextPropagator(ContextPropagator propagator);
+
+        /**
+         * Process-wide admission limit shared with other clients (default: 500 concurrent, 5000 queued,
+         * shared by all clients that keep the default). {@code null} disables the global limit for this client.
+         */
+        Builder globalLimiter(ConcurrencyLimiter limiter);
 
         /** Applies a reusable customization, e.g. {@code builder.apply(ReqHelmeJackson.jsonMapper(mapper))}. */
         Builder apply(Function<Builder, Builder> customizer);
@@ -260,6 +306,9 @@ public interface ReqHelmeClient extends AutoCloseable {
 
         /** Executor for this request's async execution. */
         S executor(Executor executor);
+
+        /** Runs this request in a configured resource group (pool, executor, limits). */
+        S resourceGroup(String name);
 
         /** Converter consulted first for this request, in both directions. */
         S converter(BodyConverter converter);
@@ -366,6 +415,13 @@ public interface ReqHelmeClient extends AutoCloseable {
         <T> CompletableFuture<ResponseEntity<T>> toEntityAsync(TypeRef<T> bodyType);
 
         CompletableFuture<ResponseEntity<Void>> toBodilessEntityAsync();
+
+        /** Never throws for request failures; the failure, status and timings are in the result. */
+        <T> RequestResult<T> toResult(Class<T> bodyType);
+
+        <T> RequestResult<T> toResult(TypeRef<T> bodyType);
+
+        <T> CompletableFuture<RequestResult<T>> toResultAsync(Class<T> bodyType);
     }
 
     /** Raw exchange callback. */

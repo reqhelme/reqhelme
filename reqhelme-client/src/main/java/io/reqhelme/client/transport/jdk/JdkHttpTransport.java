@@ -6,7 +6,9 @@ import io.reqhelme.client.http.HttpHeaders;
 import io.reqhelme.client.http.HttpStatus;
 import io.reqhelme.client.http.RequestBody;
 import io.reqhelme.client.transport.HttpTransport;
+import io.reqhelme.client.transport.ProxySettings;
 import io.reqhelme.client.transport.TransportCapabilities;
+import io.reqhelme.client.transport.TransportOptions;
 import io.reqhelme.core.CancellationReason;
 import io.reqhelme.core.ExecutionContext;
 import io.reqhelme.core.Registration;
@@ -18,12 +20,16 @@ import io.reqhelme.core.exception.ReqHelmeTimeoutException;
 import io.reqhelme.core.exception.TimeoutKind;
 import io.reqhelme.core.exception.TransportException;
 
+import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLException;
 import javax.net.ssl.SSLHandshakeException;
+import javax.net.ssl.SSLParameters;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.Authenticator;
 import java.net.ConnectException;
+import java.net.PasswordAuthentication;
 import java.net.UnknownHostException;
 import java.net.http.HttpClient;
 import java.net.http.HttpConnectTimeoutException;
@@ -71,39 +77,69 @@ public final class JdkHttpTransport implements HttpTransport {
     private final boolean ownsClient;
     private final Duration connectTimeout;
     private final Duration readInactivityTimeout;
+    private final long maxResponseBodyBytes;
     private final AtomicBoolean closed = new AtomicBoolean();
 
     private JdkHttpTransport(HttpClient client, ExecutorService ownedExecutor, boolean ownsClient,
-                             Duration connectTimeout, Duration readInactivityTimeout) {
+                             Duration connectTimeout, Duration readInactivityTimeout, long maxResponseBodyBytes) {
         this.client = client;
         this.ownedExecutor = ownedExecutor;
         this.ownsClient = ownsClient;
         this.connectTimeout = connectTimeout;
         this.readInactivityTimeout = readInactivityTimeout;
+        this.maxResponseBodyBytes = maxResponseBodyBytes;
     }
 
-    /** Transport with default options (connect 5s, read inactivity 15s). */
+    /** Transport with default options (connect 5s, read inactivity 15s, secure TLS, JVM proxy). */
     public static JdkHttpTransport create() {
-        return create(Options.DEFAULTS);
+        return create(TransportOptions.DEFAULTS);
     }
 
-    public static JdkHttpTransport create(Options options) {
+    /**
+     * Creates a transport that owns its {@code HttpClient}.
+     *
+     * @throws ReqHelmeConfigurationException for options the JDK client cannot honor (e.g. SOCKS proxies)
+     */
+    public static JdkHttpTransport create(TransportOptions options) {
         Objects.requireNonNull(options, "options");
-        ExecutorService executor = Executors.newThreadPerTaskExecutor(
-                Thread.ofVirtual().name("reqhelme-jdk-http-", 0).factory());
-        HttpClient client = HttpClient.newBuilder()
+        HttpClient.Builder builder = HttpClient.newBuilder()
                 .connectTimeout(options.connectTimeout())
                 .followRedirects(HttpClient.Redirect.NEVER)
-                .version(options.http2() ? HttpClient.Version.HTTP_2 : HttpClient.Version.HTTP_1_1)
-                .executor(executor)
-                .build();
-        return new JdkHttpTransport(client, executor, true, options.connectTimeout(), options.readInactivityTimeout());
+                .version(options.http2() ? HttpClient.Version.HTTP_2 : HttpClient.Version.HTTP_1_1);
+        SSLContext sslContext;
+        try {
+            sslContext = TlsContexts.context(options.tls());
+        } catch (IllegalStateException e) {
+            throw new ReqHelmeConfigurationException(e.getMessage(), e);
+        }
+        if (sslContext != null) {
+            builder.sslContext(sslContext);
+        }
+        SSLParameters sslParameters = TlsContexts.parameters(sslContext, options.tls());
+        if (sslParameters != null) {
+            builder.sslParameters(sslParameters);
+        }
+        ProxySettings proxy = options.proxy();
+        if (proxy.isDirect()) {
+            builder.proxy(HttpClient.Builder.NO_PROXY);
+        } else if (proxy.selector() != null) {
+            builder.proxy(proxy.selector());
+        }
+        if (proxy.username() != null) {
+            builder.authenticator(new ProxyOnlyAuthenticator(proxy.username(), proxy.password()));
+        }
+        ExecutorService executor = Executors.newThreadPerTaskExecutor(
+                Thread.ofVirtual().name("reqhelme-jdk-http-", 0).factory());
+        builder.executor(executor);
+        return new JdkHttpTransport(builder.build(), executor, true, options.connectTimeout(),
+                options.readInactivityTimeout(), options.maxResponseBodyBytes());
     }
 
     /** Wraps a user-owned client; it is never closed by ReqHelme. */
     public static JdkHttpTransport wrap(HttpClient client, Duration readInactivityTimeout) {
         Objects.requireNonNull(client, "client");
-        return new JdkHttpTransport(client, null, false, client.connectTimeout().orElse(null), readInactivityTimeout);
+        return new JdkHttpTransport(client, null, false, client.connectTimeout().orElse(null), readInactivityTimeout,
+                -1);
     }
 
     /** Process-wide shared transport with default options. Never closed by clients. */
@@ -182,7 +218,7 @@ public final class JdkHttpTransport implements HttpTransport {
                 headers.addAll(name, values);
             }
         });
-        PublisherInputStream body = new PublisherInputStream(context, readInactivityTimeout);
+        PublisherInputStream body = new PublisherInputStream(context, readInactivityTimeout, maxResponseBodyBytes);
         response.body().subscribe(body);
         Registration bodyHook = context.cancellation().onCancel(body::abort);
         return new JdkClientResponse(HttpStatus.of(response.statusCode()), headers.readOnly(), body, bodyHook);
@@ -283,25 +319,22 @@ public final class JdkHttpTransport implements HttpTransport {
         }
     }
 
-    /**
-     * Transport options.
-     *
-     * @param connectTimeout        TCP (+TLS where not separable) connect limit, capped by the request deadline
-     * @param readInactivityTimeout maximum gap between received body chunks ({@code null} = none)
-     * @param http2                 prefer HTTP/2 (with HTTP/1.1 fallback)
-     */
-    public record Options(Duration connectTimeout, Duration readInactivityTimeout, boolean http2) {
+    /** Supplies proxy credentials only for proxy challenges, never for origin servers. */
+    private static final class ProxyOnlyAuthenticator extends Authenticator {
+        private final String username;
+        private final char[] password;
 
-        public static final Options DEFAULTS = new Options(Duration.ofSeconds(5), Duration.ofSeconds(15), true);
+        ProxyOnlyAuthenticator(String username, char[] password) {
+            this.username = username;
+            this.password = password;
+        }
 
-        public Options {
-            Objects.requireNonNull(connectTimeout, "connectTimeout");
-            if (connectTimeout.isNegative() || connectTimeout.isZero()) {
-                throw new IllegalArgumentException("connectTimeout must be positive");
+        @Override
+        protected PasswordAuthentication getPasswordAuthentication() {
+            if (getRequestorType() != RequestorType.PROXY) {
+                return null;
             }
-            if (readInactivityTimeout != null && (readInactivityTimeout.isNegative() || readInactivityTimeout.isZero())) {
-                throw new IllegalArgumentException("readInactivityTimeout must be positive");
-            }
+            return new PasswordAuthentication(username, password.clone());
         }
     }
 

@@ -6,9 +6,8 @@ ReqHelme is an HTTP integration library for Java 25 and Spring Boot 4. It gives 
 hard deadline, real cancellation, bounded resource usage and a consistent exception model behind a
 fluent API that will feel familiar to anyone who has used Spring's `RestClient`.
 
-> **Status: pre-alpha.** The code in this repository has not been compiled or tested yet; see
-> [docs/progress.md](docs/progress.md). Nothing here is published to Maven Central, and the
-> `io.reqhelme` group id is provisional.
+> **Status: pre-alpha.** Test results are not recorded yet; see [docs/progress.md](docs/progress.md).
+> Nothing here is published to Maven Central, and the `io.reqhelme` group id is provisional.
 
 ## Quick start (plain Java)
 
@@ -31,6 +30,37 @@ CompletableFuture<Customer> async = client.get()
         .bodyAsync(Customer.class);   // virtual threads, never the common pool
 ```
 
+## Quick start (Spring Boot 4)
+
+Add `reqhelme-spring-boot-starter` and inject the preconfigured, immutable builder:
+
+```java
+@Bean
+ReqHelmeClient customerClient(ReqHelmeClient.Builder builder,
+                              @Value("${external.customer-service.base-url}") String baseUrl) {
+    return builder.baseUrl(baseUrl).timeout(Duration.ofSeconds(3)).build();
+}
+```
+
+Or declare clients in configuration and inject them by name:
+
+```yaml
+reqhelme:
+  defaults:
+    timeout: 5s
+  clients:
+    payment-service:
+      base-url: https://payment.example.com
+      ssl:
+        bundle: payment-api
+```
+
+```java
+PaymentService(@Qualifier("payment-service") ReqHelmeClient client) { ... }
+```
+
+The application's Jackson `JsonMapper` is reused automatically.
+
 ## What you get today
 
 | Area | Behaviour |
@@ -42,6 +72,9 @@ CompletableFuture<Customer> async = client.get()
 | Exception mapping | Scoped handlers: request, endpoint, client, host and global, plus `@ReqHelmeAdvice` for plain Java. |
 | Conversion | Pluggable `BodyConverter` SPI; Jackson 3 module with per-client and per-request, per-direction mappers. |
 | Thread safety | Immutable client builders, immutable `RequestTemplate`s, isolated per-request state. |
+| Workloads | Resource groups with their own connection pool, executor and limits; process-wide admission limit. |
+| Transport security | Secure TLS by default; trust/key stores, mTLS, pins, SSL bundles; independent certificate and hostname verification switches; proxies; redirect policy with credential stripping; response size limit. Equal settings share one pool. |
+| Context | Context propagation (ThreadLocal, MDC) into async calls; opt-in `RequestResult` that never throws. |
 | RestClient parity | URI templates, headers, cookies, API versioning, interceptors, initializers, status handlers, `exchange`, `toEntity`, buffering. See [the parity matrix](docs/spec/restclient-parity.md). |
 
 ## Modules
@@ -51,10 +84,12 @@ CompletableFuture<Customer> async = client.get()
 | `reqhelme-core` | Deadlines, cancellation, execution context, admission, exception model | none |
 | `reqhelme-client` | Fluent API, converters, transport SPI, JDK `HttpClient` transport | core |
 | `reqhelme-jackson` | Jackson 3 JSON converter | client, jackson-databind |
+| `reqhelme-spring-boot-autoconfigure` | Properties, injectable builder, customizers, named clients | client, Spring Boot |
+| `reqhelme-spring-boot-starter` | One dependency for Boot apps | all of the above |
 | `reqhelme-bom` | Version alignment | — |
 
-Spring Boot auto-configuration, resilience, auth, caching, mocking, the dashboard and AI modules
-are planned; see the [roadmap](docs/roadmap.md).
+Resilience, auth, caching, mocking, observability, the dashboard and AI modules are planned; see
+the [roadmap](docs/roadmap.md).
 
 ## Building
 

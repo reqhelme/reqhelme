@@ -1,7 +1,10 @@
 package io.reqhelme.client.internal;
 
 import io.reqhelme.client.ApiVersionInserter;
+import io.reqhelme.client.RedirectPolicy;
 import io.reqhelme.client.ReqHelmeClient;
+import io.reqhelme.client.ResourceGroupResolver;
+import io.reqhelme.client.context.ContextPropagator;
 import io.reqhelme.client.convert.ConverterRegistry;
 import io.reqhelme.client.error.ExceptionHandlers;
 import io.reqhelme.client.http.HttpHeaders;
@@ -39,10 +42,15 @@ record ClientConfig(
         ConverterRegistry readConverters,
         BiPredicate<URI, HttpMethod> bufferPredicate,
         HttpTransport transport,
-        boolean ownsTransport,
+        Runnable releaseTransport,
+        RedirectPolicy redirectPolicy,
         Duration timeout,
         Executor executor,
         ConcurrencyLimiter limiter,
+        ConcurrencyLimiter globalLimiter,
+        Map<String, ResolvedGroup> resourceGroups,
+        ResourceGroupResolver groupResolver,
+        List<ContextPropagator> contextPropagators,
         LifecycleListener listener,
         MonotonicClock clock,
         DefaultClientBuilder source) {

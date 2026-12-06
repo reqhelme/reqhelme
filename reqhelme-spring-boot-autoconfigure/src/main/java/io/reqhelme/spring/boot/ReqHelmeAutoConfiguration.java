@@ -1,0 +1,109 @@
+package io.reqhelme.spring.boot;
+
+import io.reqhelme.client.ReqHelmeClient;
+import io.reqhelme.client.error.ExceptionHandlers;
+import io.reqhelme.client.error.ReqHelmeAdvice;
+import io.reqhelme.jackson.ReqHelmeJackson;
+import org.springframework.aop.support.AopUtils;
+import org.springframework.beans.factory.BeanFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.ssl.SslBundles;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.util.List;
+import java.util.function.UnaryOperator;
+
+/**
+ * Spring Boot 4 auto-configuration. Provides:
+ * <ul>
+ *   <li>{@code ReqHelmeClient.Builder}: immutable and therefore a safe singleton; already carries
+ *       {@code reqhelme.defaults}, the application's Jackson {@code JsonMapper}, {@code @ReqHelmeAdvice}
+ *       handlers and global customizers;</li>
+ *   <li>{@link ReqHelmeClients} and one qualifier-only bean per {@code reqhelme.clients.<name>};</li>
+ *   <li>a general-purpose {@code ReqHelmeClient} when the application defines none.</li>
+ * </ul>
+ * Every bean backs off when the application defines its own.
+ */
+@AutoConfiguration(afterName = "org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration")
+@ConditionalOnClass(ReqHelmeClient.class)
+@EnableConfigurationProperties(ReqHelmeProperties.class)
+public class ReqHelmeAutoConfiguration {
+
+    @Bean
+    @ConditionalOnMissingBean(name = "reqHelmeExceptionHandlers")
+    public ExceptionHandlers reqHelmeExceptionHandlers(ApplicationContext context) {
+        ExceptionHandlers.Builder builder = ExceptionHandlers.builder();
+        for (Object advice : context.getBeansWithAnnotation(ReqHelmeAdvice.class).values()) {
+            if (AopUtils.isAopProxy(advice)) {
+                throw new IllegalStateException("@ReqHelmeAdvice beans must not be proxied: "
+                        + AopUtils.getTargetClass(advice).getName());
+            }
+            builder.advice(advice);
+        }
+        return builder.build();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public ReqHelmeBuilderFactory reqHelmeBuilderFactory(ReqHelmeProperties properties, BeanFactory beanFactory,
+                                                         ObjectProvider<SslBundles> sslBundles,
+                                                         ObjectProvider<ReqHelmeClientCustomizer> customizers,
+                                                         ObjectProvider<InfrastructureDefaults> infrastructure,
+                                                         ExceptionHandlers reqHelmeExceptionHandlers) {
+        List<UnaryOperator<ReqHelmeClient.Builder>> steps = infrastructure.orderedStream()
+                .<UnaryOperator<ReqHelmeClient.Builder>>map(d -> d::apply)
+                .toList();
+        return new ReqHelmeBuilderFactory(properties, beanFactory, sslBundles, reqHelmeExceptionHandlers, steps,
+                customizers.orderedStream().toList());
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public ReqHelmeClient.Builder reqHelmeClientBuilder(ReqHelmeBuilderFactory factory) {
+        return factory.general();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public ReqHelmeClients reqHelmeClients(ReqHelmeProperties properties, ReqHelmeBuilderFactory factory) {
+        return new ReqHelmeClients(properties.getClients().keySet(), factory);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(ReqHelmeClient.class)
+    public ReqHelmeClient reqHelmeClient(ReqHelmeClient.Builder reqHelmeClientBuilder) {
+        return reqHelmeClientBuilder.build();
+    }
+
+    @Bean
+    public static NamedClientRegistrar reqHelmeNamedClientRegistrar() {
+        return new NamedClientRegistrar();
+    }
+
+    /** Lowest-precedence builder steps contributed by application infrastructure. */
+    @FunctionalInterface
+    public interface InfrastructureDefaults {
+        ReqHelmeClient.Builder apply(ReqHelmeClient.Builder builder);
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass({ReqHelmeJackson.class, JsonMapper.class})
+    static class JacksonConfiguration {
+
+        /** Uses the application's configured JsonMapper (modules, naming, mixins) instead of a new one. */
+        @Bean
+        InfrastructureDefaults reqHelmeApplicationJsonMapper(ObjectProvider<JsonMapper> jsonMapper) {
+            return builder -> {
+                JsonMapper mapper = jsonMapper.getIfUnique();
+                return mapper == null ? builder : builder.apply(ReqHelmeJackson.jsonMapper(mapper));
+            };
+        }
+    }
+}

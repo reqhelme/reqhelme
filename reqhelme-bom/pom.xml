@@ -30,6 +30,16 @@
                 <artifactId>reqhelme-jackson</artifactId>
                 <version>${project.version}</version>
             </dependency>
+            <dependency>
+                <groupId>io.reqhelme</groupId>
+                <artifactId>reqhelme-spring-boot-autoconfigure</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.reqhelme</groupId>
+                <artifactId>reqhelme-spring-boot-starter</artifactId>
+                <version>${project.version}</version>
+            </dependency>
         </dependencies>
     </dependencyManagement>
 </project>

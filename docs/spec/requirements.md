@@ -4,7 +4,8 @@ Source documents (owner, outside the repo):
 `REQHELME_CLAUDE_CODE_MASTER_PROMPT.md` (R01–R15, sections 1–14),
 `ADDITIONAL_PROMPT.md` (scoped exception management, R02-X),
 `ADDITIONAL_PROMPT_INTEGRATION.md` (extensibility, R16; the file ends mid-sentence at line 254),
-`THREAD_SAFETY_PROMPT.md` (R17), the architecture clarification of 2026-12-07 (R18) and
+`THREAD_SAFETY_PROMPT.md` (R17), the architecture clarification of 2026-12-07 (R18),
+`CONFIGURATION_PROMPT.md` (R19), `CONFIGURATION_PROMPT_2.md` (R20) and
 `DOCUMENTATION_PROMPT.md` (to be read after all phases are finished, per the owner).
 
 Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
@@ -24,10 +25,12 @@ Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
 | R02-X.8 | Handler selection events and dashboard display | 5/10 | P | |
 | R03.1 | Same pipeline sync/async; virtual-thread default; no common pool | 3 | W | `VirtualThreadExecutor`, `ReqHelmeFuture` |
 | R03.2 | Future cancel wired to real work | 3 | W | `ReqHelmeFuture` |
-| R03.3 | MDC/context/header propagation | 3 | P | |
+| R03.3 | Context propagation into async (ThreadLocal, MDC-style maps), restore previous | 3 | W | `ContextPropagator` |
+| R03.4 | MDC-to-header mapping, incoming header allowlists | 5 | P | |
 | R04 | Orchestration (sequences, scopes, parallel, ordered keys) | 11 | P | |
 | R05.1 | Bounded admission and queue per client | 4 | W (per client) | `ConcurrencyLimiter` |
-| R05.2 | Named pools, resource groups, global/origin limits, priority | 4 | P | |
+| R05.2 | Resource groups (pool, executor, limits), resolver, global limiter | 4 | W | `ResourceGroup`, `AdmissionPermits` |
+| R05.2b | Per-origin limits, priority queues, adaptive concurrency | 4 | P | |
 | R05.3 | Single-flight dedup | 8 | P | |
 | R06 | Native retry, breaker, bulkhead, rate limiter, fallback; Resilience4j adapter | 6 | P | |
 | R07 | GET-only cache and cache fallback with explicit TTL | 8 | P | |
@@ -40,9 +43,13 @@ Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
 | R14 | AI ecosystem | 14–15 | P | |
 | R15.1 | RestClient parity | 2, 5 | partial W | `restclient-parity.md` |
 | R15.2 | Pluggable converters, directional/per-request mappers | 2 | W | ADR-0004, `reqhelme-jackson` |
-| R15.3 | Inherit Boot 4 converters and JsonMapper | 5 | P | |
+| R15.3 | Inherit Boot 4 JsonMapper | 5 | W | `ReqHelmeAutoConfiguration.JacksonConfiguration` |
+| R15.4 | Spring HttpMessageConverter / interceptor / request factory adapters | 5 | P | |
+| R02.4 | Opt-in RequestResult with outcome, timing, original failure | 3 | W | `RequestResult` |
 | R16 | Extensibility: documented SPIs, composition, scoped extensions, deterministic registration | all | partial W | architecture.md "Public API, SPI and internals" |
 | R17 | Thread safety: immutable builders/templates, isolated execution, stress tests | 1–3 | W | ADR-0005, `ThreadSafetyTest` |
+| R19 | Configuration: YAML/Java/beans mixable, injectable immutable builder, customizers, named clients, bean refs, precedence | 5 | W (core); P (inspection, retry/logging/auth properties) | ADR-0007 |
+| R20 | Namespace independence, absolute URLs without base URL, TLS/mTLS/verification switches/pins/SSL bundles, proxy, redirects, body size, pool compatibility, capability matrix | 2-5 | W (HTTPS wire tests P) | ADR-0008 |
 | R18 | Own pipeline, no RestTemplate/RestClient/WebClient underneath, no Reactor, pluggable transport, Spring reuse via adapters only | all | W | ADR-0003 |
 
 Acceptance criteria per area follow master prompt section 10 and `docs/testing/test-matrix.md`.

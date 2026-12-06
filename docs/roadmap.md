@@ -6,12 +6,12 @@ security review, and a report in `progress.md`.
 | Phase | Scope | State |
 |---|---|---|
 | 0 | Discovery and design | done (this repo's docs; RestClient 7.1.0 audit) |
-| 1 | Foundation: Maven multi-module, wrapper, BOM, core primitives | code written, not built |
-| 2 | Real HTTP: fluent API, conversion, JDK transport, deadlines, parity slice | code written, not built |
-| 2b | Remaining parity: multipart, native request hook, path/media-type version inserters | next |
-| 3 | Execution engine: outcome model, advice events, MDC/context propagation | exception scopes written; rest next |
-| 4 | Pools and resource groups, global/origin admission, priority | — |
-| 5 | Observability and Spring Boot 4 starter (converter and JsonMapper reuse, properties) | — |
+| 1 | Foundation: Maven multi-module, wrapper, BOM, core primitives | builds (owner report) |
+| 2 | Real HTTP: fluent API, conversion, JDK transport, deadlines, parity slice | builds (owner report); tests not reported |
+| 2b | Remaining parity: multipart, native request hook, path/media-type version inserters | written (native hook pending) |
+| 3 | Execution engine: outcome model, advice events, MDC/context propagation | scopes, propagation, RequestResult written; business classifiers pending |
+| 4 | Pools and resource groups, global/origin admission, priority | groups, global limiter, pool sharing written; origin limits and priority pending |
+| 5 | Observability and Spring Boot 4 starter (converter and JsonMapper reuse, properties) | starter and configuration written; observability pending |
 | 6 | Resilience (native + Resilience4j adapter) | — |
 | 7 | Authentication | — |
 | 8 | GET cache and dedup | — |

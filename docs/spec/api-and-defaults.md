@@ -16,6 +16,12 @@
 | `bufferContent` limit | 16 MiB | per response | internal, not configurable |
 | Converters | byte[], String (UTF-8), form, discovered (Jackson) | per client | `ConverterRegistry.defaults` |
 | Exception handlers | none (standard exceptions) | | |
+| Global admission | 500 concurrent, 5000 queued, shared by clients that keep the default | process | `GlobalLimits` |
+| Resource group | dedicated pool, 100 concurrent, 1000 queued | per group | `ResourceGroup.named` |
+| TLS | JVM trust store, certificate and hostname verification on | per pool | `TlsSettings.defaults()` |
+| Proxy | JVM proxy selector | per pool | `ProxySettings.jvmDefault()` |
+| Max response body | no limit | per pool | `TransportOptions.DEFAULTS` |
+| Redirects | not followed; `standard()` = 5 hops, cross-origin with credential stripping, no https->http, safe methods only | per client | `RedirectPolicy` |
 
 Global (process-wide) concurrency limits, named pools, retry, breaker, cache, auth, logging and
 dashboard defaults from master prompt section 8 are not implemented yet.
@@ -26,8 +32,11 @@ Implemented today: client builder < template < request. A request value replaces
 for timeout, executor, API version and headers with the same name. Lower scopes can only shorten
 the deadline that already started; they cannot extend it.
 
-Planned (Phase 5): global properties `reqhelme.*` < named client `reqhelme.clients.<name>.*` <
-endpoint < template/scope < request.
+Spring Boot precedence is in ADR-0007. Properties under `reqhelme.defaults.*` and
+`reqhelme.clients.<name>.*`: `base-url`, `timeout`, `connect-timeout`, `read-inactivity-timeout`,
+`max-concurrent-requests`, `max-queued-requests`, `http2`, `max-response-body-size`, `headers.*`,
+`json-mapper` (bean), `executor` (bean), `ssl.{bundle,verify-certificates,verify-hostname,protocols}`,
+`proxy.{host,port,direct}`, `redirects.{follow,max-redirects,allow-cross-origin,allow-https-to-http,follow-unsafe-methods}`.
 
 ## API sketch
 

@@ -89,6 +89,12 @@ final class DefaultRequestTemplate implements RequestTemplate {
     }
 
     @Override
+    public RequestTemplate resourceGroup(String name) {
+        Objects.requireNonNull(name, "name");
+        return then(spec -> spec.resourceGroup(name));
+    }
+
+    @Override
     public RequestTemplate converter(BodyConverter converter) {
         Objects.requireNonNull(converter, "converter");
         return then(spec -> spec.converter(converter));

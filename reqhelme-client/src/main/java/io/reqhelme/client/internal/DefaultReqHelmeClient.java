@@ -66,13 +66,17 @@ final class DefaultReqHelmeClient implements ReqHelmeClient {
 
     @Override
     public Builder mutate() {
-        return config.source().derive(config.transport());
+        return config.source().derive();
     }
 
     @Override
     public void close() {
-        if (closed.compareAndSet(false, true) && config.ownsTransport()) {
-            config.transport().close();
+        if (!closed.compareAndSet(false, true)) {
+            return;
         }
+        for (ResolvedGroup group : config.resourceGroups().values()) {
+            group.release().run();
+        }
+        config.releaseTransport().run();
     }
 }

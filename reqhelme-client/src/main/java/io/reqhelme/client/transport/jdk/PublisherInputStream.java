@@ -1,6 +1,7 @@
 package io.reqhelme.client.transport.jdk;
 
 import io.reqhelme.core.CancellationReason;
+import io.reqhelme.client.error.ResponseTooLargeException;
 import io.reqhelme.core.ExecutionContext;
 import io.reqhelme.core.RemoteOutcome;
 import io.reqhelme.core.exception.ReqHelmeException;
@@ -40,6 +41,8 @@ final class PublisherInputStream extends InputStream implements Flow.Subscriber<
     private final LinkedBlockingQueue<Object> queue = new LinkedBlockingQueue<>();
     private final ExecutionContext context;
     private final long inactivityNanos;
+    private final long maxBytes;
+    private long received;
     private final AtomicReference<Flow.Subscription> subscription = new AtomicReference<>();
     private final AtomicBoolean closed = new AtomicBoolean();
 
@@ -47,9 +50,10 @@ final class PublisherInputStream extends InputStream implements Flow.Subscriber<
     private ByteBuffer current;
     private boolean finished;
 
-    PublisherInputStream(ExecutionContext context, Duration readInactivityTimeout) {
+    PublisherInputStream(ExecutionContext context, Duration readInactivityTimeout, long maxBytes) {
         this.context = context;
         this.inactivityNanos = readInactivityTimeout == null ? Long.MAX_VALUE : readInactivityTimeout.toNanos();
+        this.maxBytes = maxBytes;
     }
 
     @Override
@@ -135,6 +139,16 @@ final class PublisherInputStream extends InputStream implements Flow.Subscriber<
             }
             Object item = next();
             if (item instanceof List<?> list) {
+                if (maxBytes > 0) {
+                    for (ByteBuffer buffer : (List<ByteBuffer>) list) {
+                        received += buffer.remaining();
+                    }
+                    if (received > maxBytes) {
+                        cancelSubscription();
+                        finished = true;
+                        throw new ReqHelmeIOException(new ResponseTooLargeException(maxBytes, context.requestId()));
+                    }
+                }
                 buffers = ((List<ByteBuffer>) list).iterator();
                 current = null;
                 Flow.Subscription s = subscription.get();

@@ -3,7 +3,6 @@ package io.reqhelme.client.internal;
 import io.reqhelme.client.http.ClientResponse;
 import io.reqhelme.client.http.HttpHeaders;
 import io.reqhelme.client.http.HttpStatus;
-import io.reqhelme.core.ConcurrencyLimiter;
 import io.reqhelme.core.ExecutionContext;
 
 import java.io.IOException;
@@ -14,11 +13,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class HandedOverResponse implements ClientResponse {
 
     private final ClientResponse delegate;
-    private final ConcurrencyLimiter.Permit permit;
+    private final AdmissionPermits permit;
     private final ExecutionContext context;
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    HandedOverResponse(ClientResponse delegate, ConcurrencyLimiter.Permit permit, ExecutionContext context) {
+    HandedOverResponse(ClientResponse delegate, AdmissionPermits permit, ExecutionContext context) {
         this.delegate = delegate;
         this.permit = permit;
         this.context = context;

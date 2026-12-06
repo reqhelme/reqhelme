@@ -23,5 +23,13 @@ Status: **W** written, **R** run and passing, **P** planned.
 | Parity | URI templates/encoding, headers/cookies/conditional, API version, interceptors/initializers, buffering, exchange, toEntity, streaming upload | `ReqHelmeClientTest`, `UriBuilderFactoryTest` | W |
 | Conversion | ServiceLoader JSON, generic lists, strings stay raw, client mapper, per-request directional mappers, error body conversion, malformed JSON | `JacksonJsonConverterTest` | W |
 | Security | header injection, non-http schemes, secret-free toString | `MediaTypeAndHeadersTest`, `ReqHelmeClientTest` | W |
+| Workload | group isolation, resolver, unknown group, shared global limiter | `WorkloadAndContextTest` | W |
+| Context | ThreadLocal propagation into 50 async calls | `WorkloadAndContextTest` | W |
+| Outcome | RequestResult success/4xx/timeout, async deadline | `WorkloadAndContextTest` | W |
+| Parity | multipart with file part, API version path segment | `WorkloadAndContextTest` | W |
+| Redirects | default off, same-origin keeps credentials, cross-origin strips them, same-origin policy, 307 unsafe not followed, 303 to GET, loop stop | `TransportSecurityTest` | W |
+| Security | body size limit, direct proxy, contradictory TLS rejected, secrets not printed, insecure and secure never share a pool key, custom transport plus options rejected | `TransportSecurityTest` | W |
+| TLS (wire) | valid/expired/untrusted/self-signed/hostname mismatch/mTLS/pins/SSL bundle against local HTTPS | — | P (needs a generated test keystore) |
+| Spring Boot | no-config start, defaults + partial override, immutable injected builder, qualifier beans, user bean precedence, customizer order and scope, credential defaults rejected, missing bean ref, JsonMapper reuse, advice discovery | `ReqHelmeAutoConfigurationTest` | W |
 | Stress | JCStress for Cancellation/limiter; JMH allocation per request | — | P |
 | All later phases | per master prompt section 10 | — | P |
