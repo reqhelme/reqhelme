@@ -40,3 +40,4 @@ Status: **W** written, **R** run and passing, **P** planned.
 | JSON reader | nested paths, escapes, malformed input not echoed, depth limit | `SimpleJsonTest` | W |
 | Stress | JCStress for Cancellation/limiter; JMH allocation per request | — | P |
 | All later phases | per master prompt section 10 | — | P |
+| End-to-end (Phase 16) | every implemented feature and the combinations in TEST_PROMPT.md §11, run against `examples/` apps on real sockets; automated vs manual vs untested reported separately | `examples/` | P |

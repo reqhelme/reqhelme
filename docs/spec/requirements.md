@@ -6,7 +6,7 @@ Source documents (owner, outside the repo):
 `ADDITIONAL_PROMPT_INTEGRATION.md` (extensibility, R16; the file ends mid-sentence at line 254),
 `THREAD_SAFETY_PROMPT.md` (R17), the architecture clarification of 2026-12-07 (R18),
 `CONFIGURATION_PROMPT.md` (R19), `CONFIGURATION_PROMPT_2.md` (R20) and
-`ANSWERS.md` (decisions; R16 restored sections 8-18; R21-R22), `DASHBOARD_PROMPT.md` (R11 path) and
+`ANSWERS.md` (decisions; R16 restored sections 8-18; R21-R22), `DASHBOARD_PROMPT.md` (R11 path), `TEST_PROMPT.md` (R23) and
 `DOCUMENTATION_PROMPT.md` (to be read after all phases are finished, per the owner).
 
 Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
@@ -55,6 +55,7 @@ Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
 | R21 | Identity `io.github.reqhelme`, Central Portal publishing (signed, sources, javadoc, SBOM, manual publish), DCO, repository hygiene | 16 (infra now) | W | ADR-0010 |
 | R22 | Transport spike: JDK vs OkHttp vs Apache HC5 with capability matrix and benchmarks before choosing the default | 13 (before alpha) | P | ADR-0002 |
 | R06.F | Fallback at deadline: immediate/preloaded only; optional recovery budget reserved inside the total deadline | 6, 8 | W (cache fallback P in Phase 8) | ADR-0011 |
+| R23 | Independent consumer validation: `examples/` with reqhelme-demo-service (8080, starter from the local Maven repo, later Central) and downstream-test-service (8081, deterministic fault/auth/cache/async/streaming/AI endpoints), IntelliJ `.http` files + env, scenario catalog with feature combinations, automated end-to-end tests, local load tests, DX review, run configurations; not published | 16 | P | roadmap Phase 16 |
 | R18 | Own pipeline, no RestTemplate/RestClient/WebClient underneath, no Reactor, pluggable transport, Spring reuse via adapters only | all | W | ADR-0003 |
 
 Acceptance criteria per area follow master prompt section 10 and `docs/testing/test-matrix.md`.
