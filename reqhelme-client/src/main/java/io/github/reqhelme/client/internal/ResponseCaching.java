@@ -51,7 +51,7 @@ final class ResponseCaching {
         ClientResponse send(ExecutionContext context) throws IOException;
     }
 
-    private static final Set<String> IDENTITY_HEADERS = Set.of("authorization", "cookie", "proxy-authorization");
+    private static final Set<String> IDENTITY_HEADERS = HttpHeaders.CREDENTIAL_HEADER_KEYS;
     private static final Set<Integer> GATEWAY_STATUSES = Set.of(502, 503, 504);
 
     private ResponseCaching() {
@@ -130,9 +130,9 @@ final class ResponseCaching {
     private static ClientResponse store(ClientResponse response, ClientRequest request, String key,
                                         CacheSettings settings, ResponseCache cache, Clock clock) throws IOException {
         HttpHeaders headers = response.headers();
-        CacheControl control = CacheControl.parse(headers.get("Cache-Control"));
-        String vary = String.join(",", headers.get("Vary"));
-        if (control.noStore || vary.contains("*") || (control.isPrivate && cache.isShared())) {
+        CacheControl control = CacheControl.parse(headers.get(HttpHeaders.CACHE_CONTROL));
+        String vary = String.join(",", headers.get(HttpHeaders.VARY));
+        if (control.noStore || vary.contains(VARY_ANY) || (control.isPrivate && cache.isShared())) {
             return response;
         }
         long declared = headers.getContentLength();
@@ -230,7 +230,14 @@ final class ResponseCaching {
         return null;
     }
 
+    private static final String VARY_ANY = "*";
+
     private record CacheControl(boolean noStore, boolean noCache, boolean isPrivate, Duration maxAge) {
+        private static final String NO_STORE = "no-store";
+        private static final String NO_CACHE = "no-cache";
+        private static final String PRIVATE = "private";
+        private static final String MAX_AGE = "max-age=";
+
         static CacheControl parse(List<String> values) {
             boolean noStore = false;
             boolean noCache = false;
@@ -239,15 +246,15 @@ final class ResponseCaching {
             for (String value : values) {
                 for (String directive : value.split(",")) {
                     String d = directive.trim().toLowerCase(Locale.ROOT);
-                    if (d.equals("no-store")) {
+                    if (d.equals(NO_STORE)) {
                         noStore = true;
-                    } else if (d.equals("no-cache")) {
+                    } else if (d.equals(NO_CACHE)) {
                         noCache = true;
-                    } else if (d.equals("private")) {
+                    } else if (d.equals(PRIVATE)) {
                         isPrivate = true;
-                    } else if (d.startsWith("max-age=")) {
+                    } else if (d.startsWith(MAX_AGE)) {
                         try {
-                            maxAge = Duration.ofSeconds(Long.parseLong(d.substring(8).trim()));
+                            maxAge = Duration.ofSeconds(Long.parseLong(d.substring(MAX_AGE.length()).trim()));
                         } catch (NumberFormatException ignored) {
                             // malformed max-age is ignored, the caller's TTL applies
                         }

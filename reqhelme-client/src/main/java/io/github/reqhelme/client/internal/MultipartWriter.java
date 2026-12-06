@@ -36,7 +36,7 @@ final class MultipartWriter {
     }
 
     MediaType contentType() {
-        return MediaType.MULTIPART_FORM_DATA.withParameter("boundary", boundary);
+        return MediaType.MULTIPART_FORM_DATA.withParameter(MediaType.PARAM_BOUNDARY, boundary);
     }
 
     boolean hasStreamingParts() {

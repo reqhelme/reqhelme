@@ -12,6 +12,9 @@ import java.util.Objects;
 /** Immutable media type ({@code type/subtype;param=value}). Type, subtype and parameter names are case-insensitive. */
 public final class MediaType {
 
+    public static final String PARAM_CHARSET = "charset";
+    public static final String PARAM_BOUNDARY = "boundary";
+
     public static final MediaType ALL = new MediaType("*", "*");
     public static final MediaType APPLICATION_JSON = new MediaType("application", "json");
     public static final MediaType APPLICATION_NDJSON = new MediaType("application", "x-ndjson");
@@ -120,7 +123,7 @@ public final class MediaType {
 
     /** The charset parameter, or {@code null}. */
     public Charset charset() {
-        String charset = parameter("charset");
+        String charset = parameter(PARAM_CHARSET);
         return charset == null ? null : Charset.forName(charset);
     }
 
@@ -131,7 +134,7 @@ public final class MediaType {
     }
 
     public MediaType withCharset(Charset charset) {
-        return withParameter("charset", charset.name());
+        return withParameter(PARAM_CHARSET, charset.name());
     }
 
     /** Type and subtype only, without parameters. */

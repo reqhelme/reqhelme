@@ -6,6 +6,7 @@ import io.github.reqhelme.client.http.ClientResponse;
 import io.github.reqhelme.client.http.HttpHeaders;
 import io.github.reqhelme.client.http.HttpMethod;
 import io.github.reqhelme.client.http.RequestBody;
+import io.github.reqhelme.client.http.UriSchemes;
 import io.github.reqhelme.core.ExecutionContext;
 
 import java.io.IOException;
@@ -23,7 +24,7 @@ final class RedirectFollower {
         ClientResponse send(ClientRequest request) throws IOException;
     }
 
-    private static final Set<String> CREDENTIAL_HEADERS = Set.of("authorization", "cookie", "proxy-authorization");
+    private static final Set<String> CREDENTIAL_HEADERS = HttpHeaders.CREDENTIAL_HEADER_KEYS;
     private static final int DRAIN_LIMIT = 64 * 1024;
 
     private RedirectFollower() {
@@ -65,11 +66,12 @@ final class RedirectFollower {
         } catch (IllegalArgumentException e) {
             return null;
         }
-        String scheme = target.getScheme() == null ? "" : target.getScheme().toLowerCase(Locale.ROOT);
-        if (!(scheme.equals("http") || scheme.equals("https")) || target.getHost() == null) {
+        String scheme = target.getScheme();
+        if (!UriSchemes.isHttp(scheme) || target.getHost() == null) {
             return null;
         }
-        if ("https".equalsIgnoreCase(current.uri().getScheme()) && scheme.equals("http") && !policy.allowHttpsToHttp()) {
+        if (UriSchemes.isHttps(current.uri().getScheme()) && !UriSchemes.isHttps(scheme)
+                && !policy.allowHttpsToHttp()) {
             return null;
         }
         boolean crossOrigin = !sameOrigin(current.uri(), target);
@@ -112,18 +114,11 @@ final class RedirectFollower {
     static boolean sameOrigin(URI a, URI b) {
         return Objects.equals(lower(a.getScheme()), lower(b.getScheme()))
                 && Objects.equals(lower(a.getHost()), lower(b.getHost()))
-                && port(a) == port(b);
+                && UriSchemes.effectivePort(a) == UriSchemes.effectivePort(b);
     }
 
     private static String lower(String value) {
         return value == null ? null : value.toLowerCase(Locale.ROOT);
-    }
-
-    private static int port(URI uri) {
-        if (uri.getPort() != -1) {
-            return uri.getPort();
-        }
-        return "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
     }
 
     private static void discard(ClientResponse response) {

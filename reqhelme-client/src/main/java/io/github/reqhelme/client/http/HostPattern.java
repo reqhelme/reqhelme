@@ -87,10 +87,7 @@ public final class HostPattern {
     }
 
     private static int effectivePort(String scheme, int port) {
-        if (port != -1) {
-            return port;
-        }
-        return "https".equals(scheme) ? 443 : "http".equals(scheme) ? 80 : -1;
+        return UriSchemes.effectivePort(scheme, port);
     }
 
     @Override

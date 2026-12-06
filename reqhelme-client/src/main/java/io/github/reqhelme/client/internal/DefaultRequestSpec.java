@@ -32,6 +32,7 @@ import io.github.reqhelme.client.http.MediaType;
 import io.github.reqhelme.client.http.RequestBody;
 import io.github.reqhelme.client.http.ResponseEntity;
 import io.github.reqhelme.client.http.StreamingBody;
+import io.github.reqhelme.client.http.UriSchemes;
 import io.github.reqhelme.client.interceptor.ClientInterceptor;
 import io.github.reqhelme.client.interceptor.ClientRequestInitializer;
 import io.github.reqhelme.client.uri.UriBuilder;
@@ -863,7 +864,7 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
         if (!target.isAbsolute() || target.getHost() == null) {
             throw new ReqHelmeConfigurationException("Request URI must be absolute (set a base URL or use an absolute URI)");
         }
-        if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+        if (!UriSchemes.isHttp(scheme)) {
             throw new ReqHelmeConfigurationException("Unsupported URI scheme: " + scheme);
         }
     }

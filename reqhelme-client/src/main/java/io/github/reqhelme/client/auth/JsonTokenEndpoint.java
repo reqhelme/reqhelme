@@ -37,6 +37,9 @@ import java.util.function.Supplier;
  */
 public final class JsonTokenEndpoint implements TokenSource {
 
+    /** Form field carrying the refresh token unless configured otherwise. */
+    public static final String DEFAULT_REFRESH_FIELD = "refresh_token";
+
     private final URI uri;
     private final HttpMethod method;
     private final Map<String, Supplier<String>> headers;
@@ -165,7 +168,7 @@ public final class JsonTokenEndpoint implements TokenSource {
         private Duration fixedLifetime;
         private String refreshTokenPath;
         private URI refreshUri;
-        private String refreshField = "refresh_token";
+        private String refreshField = DEFAULT_REFRESH_FIELD;
         private ReqHelmeClient client;
 
         private Builder(URI uri) {

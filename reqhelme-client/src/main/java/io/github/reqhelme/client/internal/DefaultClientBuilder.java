@@ -7,6 +7,7 @@ import io.github.reqhelme.client.auth.AuthProvider;
 import io.github.reqhelme.client.cache.InMemoryResponseCache;
 import io.github.reqhelme.client.cache.ResponseCache;
 import io.github.reqhelme.client.http.HostPattern;
+import io.github.reqhelme.client.http.UriSchemes;
 import io.github.reqhelme.client.uri.UriTemplate;
 import io.github.reqhelme.client.ResourceGroup;
 import io.github.reqhelme.client.ResourceGroupResolver;
@@ -701,7 +702,7 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
                         + "concrete base URL or list the allowed hosts with auth(provider, hosts...)");
             }
             URI base = URI.create(state.baseUrl);
-            int port = base.getPort() != -1 ? base.getPort() : "https".equalsIgnoreCase(base.getScheme()) ? 443 : 80;
+            int port = UriSchemes.effectivePort(base);
             hosts.add(HostPattern.parse(base.getScheme() + "://" + base.getHost() + ":" + port));
         }
         return new AuthBinding(state.auth, List.copyOf(hosts));

@@ -4,6 +4,7 @@ import io.github.reqhelme.client.ReqHelmeClient;
 import io.github.reqhelme.client.convert.FormData;
 import io.github.reqhelme.client.http.HttpHeaders;
 import io.github.reqhelme.client.http.MediaType;
+import io.github.reqhelme.client.http.UriSchemes;
 import io.github.reqhelme.core.Deadline;
 
 import java.io.IOException;
@@ -31,6 +32,16 @@ import java.util.function.Supplier;
  * }</pre>
  */
 public final class OAuth2ClientCredentials implements TokenSource {
+
+    private static final String GRANT_TYPE = "grant_type";
+    private static final String CLIENT_CREDENTIALS = "client_credentials";
+    private static final String SCOPE = "scope";
+    private static final String AUDIENCE = "audience";
+    private static final String CLIENT_ID = "client_id";
+    private static final String CLIENT_SECRET = "client_secret";
+    private static final String ACCESS_TOKEN = "access_token";
+    private static final String EXPIRES_IN = "expires_in";
+    private static final String SCOPE_SEPARATOR = " ";
 
     /** How the client authenticates at the token endpoint. */
     public enum ClientAuthentication {
@@ -64,12 +75,12 @@ public final class OAuth2ClientCredentials implements TokenSource {
 
     @Override
     public AccessToken fetch(Deadline deadline) throws IOException {
-        FormData form = FormData.of("grant_type", "client_credentials");
+        FormData form = FormData.of(GRANT_TYPE, CLIENT_CREDENTIALS);
         if (!scopes.isEmpty()) {
-            form.add("scope", String.join(" ", scopes));
+            form.add(SCOPE, String.join(SCOPE_SEPARATOR, scopes));
         }
         if (audience != null) {
-            form.add("audience", audience);
+            form.add(AUDIENCE, audience);
         }
         ReqHelmeClient.RequestBodySpec spec = client.post().uri(tokenUri)
                 .timeout(TokenRequests.remaining(deadline))
@@ -78,13 +89,13 @@ public final class OAuth2ClientCredentials implements TokenSource {
         if (authentication == ClientAuthentication.BASIC_HEADER) {
             String credentials = urlEncode(clientId) + ":" + urlEncode(secret);
             spec.header(HttpHeaders.AUTHORIZATION,
-                    "Basic " + Base64.getEncoder().encodeToString(credentials.getBytes(StandardCharsets.UTF_8)));
+                    Auth.BASIC_PREFIX + Base64.getEncoder().encodeToString(credentials.getBytes(StandardCharsets.UTF_8)));
         } else {
-            form.add("client_id", clientId).add("client_secret", secret);
+            form.add(CLIENT_ID, clientId).add(CLIENT_SECRET, secret);
         }
         Map<?, ?> json = TokenRequests.readJson(spec.body(form));
-        String token = TokenRequests.requiredString(json, "access_token");
-        Double expiresIn = TokenRequests.optionalNumber(json, "expires_in");
+        String token = TokenRequests.requiredString(json, ACCESS_TOKEN);
+        Double expiresIn = TokenRequests.optionalNumber(json, EXPIRES_IN);
         return new AccessToken(token, expiresIn == null ? null : Duration.ofMillis((long) (expiresIn * 1000)), null);
     }
 
@@ -109,7 +120,7 @@ public final class OAuth2ClientCredentials implements TokenSource {
 
         private Builder(URI tokenUri) {
             this.tokenUri = Objects.requireNonNull(tokenUri, "tokenUri");
-            if (!"https".equalsIgnoreCase(tokenUri.getScheme()) && !"http".equalsIgnoreCase(tokenUri.getScheme())) {
+            if (!UriSchemes.isHttp(tokenUri.getScheme())) {
                 throw new IllegalArgumentException("Token URI must be http or https");
             }
         }

@@ -52,7 +52,7 @@ final class Attempts {
                                   RetryBudget budget, boolean explicitlyIdempotent, BreakerRegistry breakers,
                                   RateLimiter rateLimiter, AuthProvider auth, Sender sender) throws IOException {
         boolean replaySafe = explicitlyIdempotent || request.method().isIdempotent()
-                || request.headers().contains("Idempotency-Key");
+                || request.headers().contains(HttpHeaders.IDEMPOTENCY_KEY);
         boolean useBudget = retry.enabled() && budget != null && budget.enabled() && retry.budgetRatio() > 0.0;
         if (useBudget) {
             budget.onRequest();

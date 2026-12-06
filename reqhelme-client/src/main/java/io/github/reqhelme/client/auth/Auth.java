@@ -25,13 +25,19 @@ import java.util.function.Supplier;
  */
 public final class Auth {
 
+    /** Authorization scheme prefix for bearer tokens (RFC 6750). */
+    public static final String BEARER_PREFIX = "Bearer ";
+
+    /** Authorization scheme prefix for HTTP Basic (RFC 7617). */
+    public static final String BASIC_PREFIX = "Basic ";
+
     private Auth() {
     }
 
     /** Static bearer token. */
     public static AuthProvider bearer(String token) {
         Objects.requireNonNull(token, "token");
-        String value = "Bearer " + token;
+        String value = BEARER_PREFIX + token;
         validate(value);
         return new Named("bearer", (request, context) -> request.headers().set(HttpHeaders.AUTHORIZATION, value));
     }
@@ -40,7 +46,7 @@ public final class Auth {
     public static AuthProvider bearer(Supplier<String> token) {
         Objects.requireNonNull(token, "token");
         return new Named("bearer", (request, context) -> {
-            String value = "Bearer " + Objects.requireNonNull(token.get(), "token supplier returned null");
+            String value = BEARER_PREFIX + Objects.requireNonNull(token.get(), "token supplier returned null");
             validate(value);
             request.headers().set(HttpHeaders.AUTHORIZATION, value);
         });
@@ -58,7 +64,7 @@ public final class Auth {
         ByteBuffer bytes = StandardCharsets.UTF_8.encode(chars);
         byte[] raw = new byte[bytes.remaining()];
         bytes.get(raw);
-        String value = "Basic " + Base64.getEncoder().encodeToString(raw);
+        String value = BASIC_PREFIX + Base64.getEncoder().encodeToString(raw);
         Arrays.fill(raw, (byte) 0);
         Arrays.fill(chars.array(), '\0');
         return new Named("basic", (request, context) -> request.headers().set(HttpHeaders.AUTHORIZATION, value));

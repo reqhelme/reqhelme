@@ -35,7 +35,7 @@ public record TokenCacheOptions(String headerName, String prefix, Duration refre
     }
 
     public static TokenCacheOptions defaults() {
-        return new TokenCacheOptions(HttpHeaders.AUTHORIZATION, "Bearer ", Duration.ofSeconds(30),
+        return new TokenCacheOptions(HttpHeaders.AUTHORIZATION, Auth.BEARER_PREFIX, Duration.ofSeconds(30),
                 Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofSeconds(1));
     }
 

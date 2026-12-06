@@ -17,8 +17,9 @@ public final class Redactor {
 
     public static final String MASK = "***";
 
-    private static final Set<String> ALWAYS = Set.of("authorization", "proxy-authorization", "cookie", "set-cookie",
-            "x-api-key", "api-key", "x-auth-token", "x-csrf-token");
+    private static final Set<String> ALWAYS = Set.of(
+            lower(HttpHeaders.AUTHORIZATION), lower(HttpHeaders.PROXY_AUTHORIZATION), lower(HttpHeaders.COOKIE),
+            lower(HttpHeaders.SET_COOKIE), "x-api-key", "api-key", "x-auth-token", "x-csrf-token");
     private static final List<String> FRAGMENTS = List.of("token", "secret", "password", "apikey", "api-key",
             "session", "credential");
     private static final int MAX_VALUE_LENGTH = 512;
@@ -29,6 +30,10 @@ public final class Redactor {
 
     private Redactor(Set<String> extra) {
         this.extra = extra;
+    }
+
+    private static String lower(String headerName) {
+        return headerName.toLowerCase(Locale.ROOT);
     }
 
     public static Redactor defaults() {

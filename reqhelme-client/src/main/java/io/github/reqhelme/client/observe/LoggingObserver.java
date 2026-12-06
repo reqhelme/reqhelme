@@ -5,7 +5,10 @@ import java.util.Objects;
 /** Writes request summaries according to {@link LoggingOptions}. */
 public final class LoggingObserver implements RequestObserver {
 
-    private static final System.Logger LOG = System.getLogger("io.github.reqhelme.http");
+    /** Logger category for request summaries; route it with your logging framework. */
+    public static final String LOGGER_NAME = "io.github.reqhelme.http";
+
+    private static final System.Logger LOG = System.getLogger(LOGGER_NAME);
 
     private final LoggingOptions options;
 

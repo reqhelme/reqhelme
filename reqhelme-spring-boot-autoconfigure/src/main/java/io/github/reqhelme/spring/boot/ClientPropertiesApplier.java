@@ -4,6 +4,7 @@ import io.github.reqhelme.client.RedirectPolicy;
 import io.github.reqhelme.client.ReqHelmeClient;
 import io.github.reqhelme.client.auth.AuthProvider;
 import io.github.reqhelme.client.auth.OAuth2ClientCredentials;
+import io.github.reqhelme.client.http.HttpHeaders;
 import io.github.reqhelme.client.observe.LoggingOptions;
 import io.github.reqhelme.client.resilience.CircuitBreakerPolicy;
 import io.github.reqhelme.client.resilience.RateLimitPolicy;
@@ -24,12 +25,17 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executor;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Applies {@link ReqHelmeProperties.Client} values to a builder; unset values are left untouched. */
 final class ClientPropertiesApplier {
 
+    private static final String API_KEY_HEADER = "x-api-key";
+
     private static final Set<String> CREDENTIAL_HEADERS =
-            Set.of("authorization", "proxy-authorization", "cookie", "x-api-key");
+            Stream.concat(HttpHeaders.CREDENTIAL_HEADER_KEYS.stream(), Stream.of(API_KEY_HEADER))
+                    .collect(Collectors.toUnmodifiableSet());
 
     private final BeanFactory beanFactory;
     private final ObjectProvider<SslBundles> sslBundles;

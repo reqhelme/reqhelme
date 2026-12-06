@@ -1,5 +1,6 @@
 package io.github.reqhelme.client.internal;
 
+import io.github.reqhelme.client.http.UriSchemes;
 import io.github.reqhelme.client.resilience.CircuitBreaker;
 import io.github.reqhelme.client.resilience.CircuitBreakerPolicy;
 import io.github.reqhelme.core.MonotonicClock;
@@ -35,8 +36,8 @@ final class BreakerRegistry {
         if (policy.scope() == CircuitBreakerPolicy.Scope.CLIENT || uri.getHost() == null) {
             return clientBreaker;
         }
-        String scheme = uri.getScheme() == null ? "http" : uri.getScheme().toLowerCase(Locale.ROOT);
-        int port = uri.getPort() != -1 ? uri.getPort() : "https".equals(scheme) ? 443 : 80;
+        String scheme = uri.getScheme() == null ? UriSchemes.HTTP : uri.getScheme().toLowerCase(Locale.ROOT);
+        int port = UriSchemes.effectivePort(scheme, uri.getPort());
         String origin = scheme + "://" + uri.getHost().toLowerCase(Locale.ROOT) + ":" + port;
         CircuitBreaker existing = byOrigin.get(origin);
         if (existing != null) {
