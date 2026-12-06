@@ -6,7 +6,7 @@ Source documents (owner, outside the repo):
 `ADDITIONAL_PROMPT_INTEGRATION.md` (extensibility, R16; the file ends mid-sentence at line 254),
 `THREAD_SAFETY_PROMPT.md` (R17), the architecture clarification of 2026-12-07 (R18),
 `CONFIGURATION_PROMPT.md` (R19), `CONFIGURATION_PROMPT_2.md` (R20) and
-`ANSWERS.md` (decisions; R16 restored sections 8-18; R21-R22) and
+`ANSWERS.md` (decisions; R16 restored sections 8-18; R21-R22), `DASHBOARD_PROMPT.md` (R11 path) and
 `DOCUMENTATION_PROMPT.md` (to be read after all phases are finished, per the owner).
 
 Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
@@ -38,7 +38,7 @@ Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
 | R08 | Authentication and token lifecycle | 7 | W: providers, scoping, token cache, OAuth2 CC, custom JSON login, 401 replay; P: Spring Security adapter, HMAC signing, cert rotation, distributed tokens | ADR-0012 |
 | R09 | Remote async operations, reconciliation, idempotency | 12 | P | |
 | R10 | Lifecycle events, formats, masking, Micrometer/OTel | 5 | W: summaries, formats, redaction, Micrometer, Observation (tracing via Micrometer Tracing/OTel bridge); P: sampling, direct OTel without Micrometer | ADR-0009 |
-| R11 | Dashboard `/http-requests-info` | 10 | P | |
+| R11 | Dashboard at `/reqhelme` (path `reqhelme.dashboard.path`, off by default, read-only, secured; supersedes `/http-requests-info` per `DASHBOARD_PROMPT.md`, no alias) | 10 | P | architecture.md "Dashboard endpoints" |
 | R12 | Mocking, OpenAPI, JUnit | 9 | P | |
 | R13 | Streaming (SSE/NDJSON), routing, governance | 13 | P (streaming upload W) | |
 | R14 | AI ecosystem | 14–15 | P | |

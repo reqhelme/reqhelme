@@ -105,3 +105,25 @@ after retries and fallbacks. Mappers can only change the thrown exception.
 | User `HttpTransport`, `Executor`, `HttpClient` | the user; never closed |
 | `DeadlineScheduler.shared()` | process (one daemon thread) |
 | Response from `exchange(fn, false)` | the caller |
+
+## Dashboard endpoints (Phase 10, planned)
+
+Off by default. One base path, `/reqhelme` (configurable with `reqhelme.dashboard.path`), resolved
+relative to the servlet context path, so `server.servlet.context-path=/app` serves it at
+`/app/reqhelme`. Reverse proxies work through Spring's forwarded-header support; the UI only uses
+relative links.
+
+| Path (under the base) | Purpose |
+|---|---|
+| `/` | The dashboard page |
+| `/assets/**` | Bundled static assets (cacheable, no CDN) |
+| `/api/overview` | Throughput, latency percentiles, outcomes, active/queued/rejected, per client and endpoint |
+| `/api/requests` | Paginated, filterable list of retained request summaries |
+| `/api/requests/{id}` | One request's redacted timeline and details |
+| `/api/config` | Effective, redacted client configuration and resource sharing |
+
+Everything is `GET` and read-only. Every page, asset and API route requires the configured
+authorization; enabling the dashboard without a way to secure it fails at startup. A base path that
+collides with an existing application mapping also fails at startup with the conflicting handler
+named. There is no alias for the earlier `/http-requests-info` path.
+
