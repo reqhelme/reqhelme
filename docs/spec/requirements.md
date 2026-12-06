@@ -6,6 +6,7 @@ Source documents (owner, outside the repo):
 `ADDITIONAL_PROMPT_INTEGRATION.md` (extensibility, R16; the file ends mid-sentence at line 254),
 `THREAD_SAFETY_PROMPT.md` (R17), the architecture clarification of 2026-12-07 (R18),
 `CONFIGURATION_PROMPT.md` (R19), `CONFIGURATION_PROMPT_2.md` (R20) and
+`ANSWERS.md` (decisions; R16 restored sections 8-18; R21-R22) and
 `DOCUMENTATION_PROMPT.md` (to be read after all phases are finished, per the owner).
 
 Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
@@ -18,7 +19,7 @@ Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
 | R01.4 | Independent deadline scheduler, not starved by user executors | 1 | W | `DeadlineScheduler` |
 | R01.5 | Cancel queued work, transport, body; release exactly once | 2–3 | W | `Cancellation`, `HandedOverResponse` |
 | R01.6 | Requested vs confirmed termination reporting; per-phase timings | 5 | P | |
-| R02.1 | Normalized exception hierarchy with remote outcome | 2 | W | `io.reqhelme.core.exception`, `error.*` |
+| R02.1 | Normalized exception hierarchy with remote outcome | 2 | W | `io.github.reqhelme.core.exception`, `error.*` |
 | R02.2 | Custom status acceptance, status handlers | 2 | W | `ResponseSpec.onStatus/acceptStatus` |
 | R02.3 | Business body classifiers, outcome model (CONTINUE/DEGRADED...) | 3 | P | |
 | R02-X | Scoped handlers request/endpoint/client/host/global, advice annotations, safe host matching | 3 | W | `ExceptionHandlers`, ADR-0006 |
@@ -50,6 +51,10 @@ Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
 | R17 | Thread safety: immutable builders/templates, isolated execution, stress tests | 1–3 | W | ADR-0005, `ThreadSafetyTest` |
 | R19 | Configuration: YAML/Java/beans mixable, injectable immutable builder, customizers, named clients, bean refs, precedence | 5 | W (core); P (inspection, retry/logging/auth properties) | ADR-0007 |
 | R20 | Namespace independence, absolute URLs without base URL, TLS/mTLS/verification switches/pins/SSL bundles, proxy, redirects, body size, pool compatibility, capability matrix | 2-5 | W (HTTPS wire tests P) | ADR-0008 |
+| R16.R | Restored extensibility sections 8-18 (reuse, typed provider config, ownership, failure isolation, performance, extension observability, compatibility, third-party ecosystem) | all | partial; gaps in `docs/extensibility.md` | `docs/extensibility.md` |
+| R21 | Identity `io.github.reqhelme`, Central Portal publishing (signed, sources, javadoc, SBOM, manual publish), DCO, repository hygiene | 16 (infra now) | W | ADR-0010 |
+| R22 | Transport spike: JDK vs OkHttp vs Apache HC5 with capability matrix and benchmarks before choosing the default | 13 (before alpha) | P | ADR-0002 |
+| R06.F | Fallback at deadline: immediate/preloaded only; optional recovery budget reserved inside the total deadline | 6, 8 | P | open-questions #3 |
 | R18 | Own pipeline, no RestTemplate/RestClient/WebClient underneath, no Reactor, pluggable transport, Spring reuse via adapters only | all | W | ADR-0003 |
 
 Acceptance criteria per area follow master prompt section 10 and `docs/testing/test-matrix.md`.

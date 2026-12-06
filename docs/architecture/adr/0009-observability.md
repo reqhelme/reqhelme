@@ -12,7 +12,7 @@ Status: accepted (Phase 5, first part)
 - Only measured phases appear. Phases that did not run are absent, never zero-filled.
 - Logging: `.logging()` on the client or a single request. Formats TABLE (default), TREE, COMPACT,
   JSON and PRETTY_JSON. Detail is BASIC (no headers) or HEADERS (redacted). Bodies are never
-  logged. Output goes to the `io.reqhelme.http` `System.Logger` (bridged to SLF4J/Log4j2 by the
+  logged. Output goes to the `io.github.reqhelme.http` `System.Logger` (bridged to SLF4J/Log4j2 by the
   application) or to a custom sink. Production JSON is an explicit setting; there is no
   environment detection.
 - Redaction: a built-in denylist (Authorization, Cookie, Set-Cookie, API keys, and any name

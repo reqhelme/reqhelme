@@ -28,9 +28,9 @@ SPIs live in the module that owns the concept (ADR-0001).
 
 | Kind | Packages |
 |---|---|
-| Public API | `io.reqhelme.client` (`ReqHelmeClient`, `RequestTemplate`, `ConvertibleResponse`, `ApiVersionInserter`), `io.reqhelme.client.http`, `io.reqhelme.client.error`, `io.reqhelme.core.exception` |
-| Public SPI | `io.reqhelme.client.transport` (`HttpTransport`), `io.reqhelme.client.convert` (`BodyConverter`, `BodyConverterProvider`), `io.reqhelme.client.interceptor`, `io.reqhelme.client.uri.UriBuilderFactory`, `io.reqhelme.core.event.LifecycleListener`, `io.reqhelme.core` primitives |
-| Internal | `io.reqhelme.client.internal`, `io.reqhelme.client.transport.jdk` (except the `JdkHttpTransport` factory methods) |
+| Public API | `io.github.reqhelme.client` (`ReqHelmeClient`, `RequestTemplate`, `ConvertibleResponse`, `ApiVersionInserter`), `io.github.reqhelme.client.http`, `io.github.reqhelme.client.error`, `io.github.reqhelme.core.exception` |
+| Public SPI | `io.github.reqhelme.client.transport` (`HttpTransport`), `io.github.reqhelme.client.convert` (`BodyConverter`, `BodyConverterProvider`), `io.github.reqhelme.client.interceptor`, `io.github.reqhelme.client.uri.UriBuilderFactory`, `io.github.reqhelme.core.event.LifecycleListener`, `io.github.reqhelme.core` primitives |
+| Internal | `io.github.reqhelme.client.internal`, `io.github.reqhelme.client.transport.jdk` (except the `JdkHttpTransport` factory methods) |
 
 Everything is experimental until 1.0.
 

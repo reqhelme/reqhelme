@@ -1,6 +1,6 @@
 # ADR-0002: JDK HttpClient as the default transport
 
-Status: accepted for the alpha; to be confirmed by the transport spike
+Status: provisional. Owner preference is OkHttp; the default is decided by the spike below (ANSWERS.md Q2)
 
 ## Context
 
@@ -26,6 +26,16 @@ Use `java.net.http.HttpClient` (JDK 25) as the default transport for the first v
 - Cancellation and the `Flow.Publisher` body let ReqHelme bound every wait itself, which is the
   property the deadline design depends on.
 - Missing DNS/connect/TLS timings are reported as unavailable, which the spec allows.
+
+## Spike (required before the default is final)
+
+Comparable prototypes of JDK `HttpClient`, OkHttp and Apache HttpClient 5 behind the same SPI,
+against local HTTP and HTTPS servers with equal pool sizes, timeouts and concurrency. Measured:
+throughput, mean/P95/P99 latency, allocation rate, heap, thread count, deadline overshoot,
+cancellation latency, connection reuse, behavior under slow servers, failures, TLS errors and
+failure storms. Capabilities are recorded as native, emulated by ReqHelme, or unavailable. The
+JDK's missing per-phase timings and per-request connect timeout count against it; dependency size
+alone does not decide. Results and the recommendation go to the owner before switching.
 
 ## Consequences
 

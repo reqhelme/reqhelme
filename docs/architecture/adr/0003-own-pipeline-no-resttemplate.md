@@ -15,7 +15,7 @@ Status: accepted (owner requirement, 2026-12-07)
 - Spring components are reused only in the optional Spring integration module, via adapters into
   ReqHelme SPIs:
   - `HttpMessageConverters` / `HttpMessageConverter` -> `BodyConverter`
-  - `UriBuilderFactory` -> `io.reqhelme.client.uri.UriBuilderFactory`
+  - `UriBuilderFactory` -> `io.github.reqhelme.client.uri.UriBuilderFactory`
   - `ObservationRegistry` -> lifecycle listener/observation bridge
   - `ClientHttpRequestInterceptor`/`Initializer` -> ReqHelme interceptor/initializer, with a
     capability check where they can't honor deadlines

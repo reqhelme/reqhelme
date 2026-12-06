@@ -7,7 +7,7 @@ hard deadline, real cancellation, bounded resource usage and a consistent except
 fluent API that will feel familiar to anyone who has used Spring's `RestClient`.
 
 > **Status: pre-alpha.** Test results are not recorded yet; see [docs/progress.md](docs/progress.md).
-> Nothing here is published to Maven Central, and the `io.reqhelme` group id is provisional.
+> Nothing is published to Maven Central yet. Group id: `io.github.reqhelme`.
 
 ## Quick start (plain Java)
 
@@ -109,6 +109,10 @@ Requires JDK 25.
 - [RestClient parity](docs/spec/restclient-parity.md)
 - [Roadmap](docs/roadmap.md), [progress](docs/progress.md), [open questions](docs/open-questions.md)
 - [Test matrix](docs/testing/test-matrix.md)
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Commits are signed off under the [DCO](DCO).
 
 ## License
 

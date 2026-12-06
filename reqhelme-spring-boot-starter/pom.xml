@@ -5,7 +5,7 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>io.reqhelme</groupId>
+        <groupId>io.github.reqhelme</groupId>
         <artifactId>reqhelme-parent</artifactId>
         <version>0.1.0-SNAPSHOT</version>
     </parent>
@@ -28,16 +28,16 @@
 
     <dependencies>
         <dependency>
-            <groupId>io.reqhelme</groupId>
+            <groupId>io.github.reqhelme</groupId>
             <artifactId>reqhelme-spring-boot-autoconfigure</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
-            <groupId>io.reqhelme</groupId>
+            <groupId>io.github.reqhelme</groupId>
             <artifactId>reqhelme-client</artifactId>
         </dependency>
         <dependency>
-            <groupId>io.reqhelme</groupId>
+            <groupId>io.github.reqhelme</groupId>
             <artifactId>reqhelme-jackson</artifactId>
         </dependency>
         <dependency>

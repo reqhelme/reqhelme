@@ -21,6 +21,6 @@ security review, and a report in `progress.md`.
 | 12 | Remote operations and idempotency | — |
 | 13 | Streaming and advanced routing | — |
 | 14–15 | AI foundation and expansion | needs owner confirmation |
-| 16 | Hardening, release, adoption; then read `DOCUMENTATION_PROMPT.md` | — |
+| 16 | Hardening, release, adoption; then read `DOCUMENTATION_PROMPT.md` | release infrastructure prepared (no publishing) |
 
 Before 1.0 the owner will decide which phases are required for 1.0 and which come after.

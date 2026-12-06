@@ -1,9 +1,25 @@
 # Progress
 
+## 2026-12-07 — ANSWERS.md integration
+
+```text
+Phase / status: active phase is 05 (observability part 1 done) with Phase 06 next.
+Batch 3 (observability) builds (owner report). This batch is written, not yet built.
+Done: namespace migrated to io.github.reqhelme (POMs, packages, ServiceLoader file, auto-configuration
+      imports, module names, docs); POM metadata, SCM and a Central Portal release profile
+      (sources, javadoc, SBOM, GPG, autoPublish=false); BOM publishing profile; DCO, CONTRIBUTING,
+      SECURITY, CHANGELOG, issue/PR templates, Dependabot; CI on push/PR; DCO check; manual release
+      workflow; ADDITIONAL_PROMPT_INTEGRATION.md sections 8-18 restored; open questions resolved;
+      ADR-0002 and ADR-0010; docs/extensibility.md with gap analysis.
+Not done: transport spike (scheduled before the default is finalized), recovery budget (Phase 6),
+      japicmp (needs a first release).
+Evidence: none yet for this batch.
+```
+
 ## 2026-12-07 — Batch 3: Phase 5 observability (part 1)
 
 ```text
-Phase / status: IN PROGRESS. Batch 2 builds (owner report). Batch 3 written, not yet built.
+Phase / status: builds (owner report, 2026-12-07). Test counts not reported.
 Covered: RequestSummary + RequestObserver, logging (TABLE/TREE/COMPACT/JSON/PRETTY_JSON, BASIC/HEADERS,
          slow threshold, custom sink), mandatory redaction and log-injection sanitizing,
          reqhelme-micrometer timer, Spring Boot wiring (MeterRegistry) and reqhelme.*.logging properties

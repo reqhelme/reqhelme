@@ -1,7 +1,9 @@
 name: CI
 
-# Manual only until the first local build is verified; then enable push/pull_request.
 on:
+  push:
+    branches: [master]
+  pull_request:
   workflow_dispatch:
 
 permissions:
