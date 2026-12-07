@@ -7,6 +7,8 @@ import io.github.reqhelme.client.auth.OAuth2ClientCredentials;
 import io.github.reqhelme.client.http.HttpHeaders;
 import io.github.reqhelme.client.observe.LoggingOptions;
 import io.github.reqhelme.client.resilience.CircuitBreakerPolicy;
+import io.github.reqhelme.client.resilience.AdaptiveConcurrencyPolicy;
+import io.github.reqhelme.client.resilience.HedgePolicy;
 import io.github.reqhelme.client.resilience.RateLimitPolicy;
 import io.github.reqhelme.client.resilience.RetryPolicy;
 import io.github.reqhelme.client.transport.ProxySettings;
@@ -100,7 +102,43 @@ final class ClientPropertiesApplier {
         b = circuitBreaker(b, properties.getCircuitBreaker(), parent == null ? null : parent.getCircuitBreaker());
         b = rateLimit(b, properties.getRateLimit(), parent == null ? null : parent.getRateLimit(), path);
         b = auth(b, properties.getAuth(), path + ".auth", allowCredentials);
+        if (properties.getMaxConcurrentRequestsPerOrigin() != null) {
+            b = b.maxConcurrentRequestsPerOrigin(properties.getMaxConcurrentRequestsPerOrigin());
+        }
+        b = adaptiveConcurrency(b, properties.getAdaptiveConcurrency(),
+                parent == null ? null : parent.getAdaptiveConcurrency());
+        b = hedging(b, properties.getHedging(), parent == null ? null : parent.getHedging());
         return b;
+    }
+
+    private static ReqHelmeClient.Builder adaptiveConcurrency(ReqHelmeClient.Builder builder,
+                                                              ReqHelmeProperties.AdaptiveConcurrency own,
+                                                              ReqHelmeProperties.AdaptiveConcurrency parent) {
+        if (own == null || (own.getEnabled() == null && own.getMinLimit() == null && own.getInitialLimit() == null
+                && own.getMaxLimit() == null)) {
+            return builder;
+        }
+        if (!first(own.getEnabled(), parent == null ? null : parent.getEnabled(), false)) {
+            return builder.adaptiveConcurrency(null);
+        }
+        AdaptiveConcurrencyPolicy d = AdaptiveConcurrencyPolicy.defaults();
+        return builder.adaptiveConcurrency(d.withLimits(
+                first(own.getMinLimit(), parent == null ? null : parent.getMinLimit(), d.minLimit()),
+                first(own.getInitialLimit(), parent == null ? null : parent.getInitialLimit(), d.initialLimit()),
+                first(own.getMaxLimit(), parent == null ? null : parent.getMaxLimit(), d.maxLimit())));
+    }
+
+    private static ReqHelmeClient.Builder hedging(ReqHelmeClient.Builder builder, ReqHelmeProperties.Hedging own,
+                                                  ReqHelmeProperties.Hedging parent) {
+        if (own == null || (own.getDelay() == null && own.getMaxHedges() == null)) {
+            return builder;
+        }
+        Duration delay = first(own.getDelay(), parent == null ? null : parent.getDelay(), null);
+        if (delay == null) {
+            return builder;
+        }
+        int maxHedges = first(own.getMaxHedges(), parent == null ? null : parent.getMaxHedges(), 1);
+        return builder.hedging(HedgePolicy.after(delay).withMaxHedges(maxHedges));
     }
 
     private ReqHelmeClient.Builder ssl(ReqHelmeClient.Builder builder, ReqHelmeProperties.Ssl ssl, String path) {
@@ -189,7 +227,7 @@ final class ClientPropertiesApplier {
     private static ReqHelmeClient.Builder logging(ReqHelmeClient.Builder builder, ReqHelmeProperties.Logging own,
                                                   ReqHelmeProperties.Logging parent) {
         if (own == null || (own.getEnabled() == null && own.getFormat() == null && own.getDetail() == null
-                && own.getSlowThreshold() == null)) {
+                && own.getSlowThreshold() == null && own.getSuccessSampleRate() == null)) {
             return builder;
         }
         boolean enabled = first(own.getEnabled(), parent == null ? null : parent.getEnabled(), false);
@@ -201,7 +239,9 @@ final class ClientPropertiesApplier {
                 .format(first(own.getFormat(), parent == null ? null : parent.getFormat(), defaults.format()))
                 .detail(first(own.getDetail(), parent == null ? null : parent.getDetail(), defaults.detail()))
                 .slowThreshold(first(own.getSlowThreshold(), parent == null ? null : parent.getSlowThreshold(),
-                        null)));
+                        null))
+                .sampleSuccesses(first(own.getSuccessSampleRate(),
+                        parent == null ? null : parent.getSuccessSampleRate(), 1.0)));
     }
 
     private static ReqHelmeClient.Builder retry(ReqHelmeClient.Builder builder, ReqHelmeProperties.Retry own,

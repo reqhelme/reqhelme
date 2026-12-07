@@ -145,6 +145,37 @@ public class ReqHelmeProperties {
 
         private Auth auth = new Auth();
 
+        /** Concurrent sends per origin (scheme, host, port), counting retries and redirects. Off when unset. */
+        private Integer maxConcurrentRequestsPerOrigin;
+
+        private AdaptiveConcurrency adaptiveConcurrency = new AdaptiveConcurrency();
+
+        private Hedging hedging = new Hedging();
+
+        public Integer getMaxConcurrentRequestsPerOrigin() {
+            return maxConcurrentRequestsPerOrigin;
+        }
+
+        public void setMaxConcurrentRequestsPerOrigin(Integer maxConcurrentRequestsPerOrigin) {
+            this.maxConcurrentRequestsPerOrigin = maxConcurrentRequestsPerOrigin;
+        }
+
+        public AdaptiveConcurrency getAdaptiveConcurrency() {
+            return adaptiveConcurrency;
+        }
+
+        public void setAdaptiveConcurrency(AdaptiveConcurrency adaptiveConcurrency) {
+            this.adaptiveConcurrency = adaptiveConcurrency;
+        }
+
+        public Hedging getHedging() {
+            return hedging;
+        }
+
+        public void setHedging(Hedging hedging) {
+            this.hedging = hedging;
+        }
+
         public Auth getAuth() {
             return auth;
         }
@@ -394,6 +425,17 @@ public class ReqHelmeProperties {
 
         /** Only successful requests slower than this are logged; failures are always logged. */
         private Duration slowThreshold;
+
+        /** Share of fast successful requests that are logged, 0.0 to 1.0; failures are always logged. */
+        private Double successSampleRate;
+
+        public Double getSuccessSampleRate() {
+            return successSampleRate;
+        }
+
+        public void setSuccessSampleRate(Double successSampleRate) {
+            this.successSampleRate = successSampleRate;
+        }
 
         public Boolean getEnabled() {
             return enabled;
@@ -716,6 +758,76 @@ public class ReqHelmeProperties {
 
         public void setPeriod(Duration period) {
             this.period = period;
+        }
+    }
+
+    /** Concurrency limit that follows the downstream service. Off unless enabled. */
+    public static class AdaptiveConcurrency {
+
+        private Boolean enabled;
+
+        private Integer minLimit;
+
+        private Integer initialLimit;
+
+        private Integer maxLimit;
+
+        public Boolean getEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(Boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public Integer getMinLimit() {
+            return minLimit;
+        }
+
+        public void setMinLimit(Integer minLimit) {
+            this.minLimit = minLimit;
+        }
+
+        public Integer getInitialLimit() {
+            return initialLimit;
+        }
+
+        public void setInitialLimit(Integer initialLimit) {
+            this.initialLimit = initialLimit;
+        }
+
+        public Integer getMaxLimit() {
+            return maxLimit;
+        }
+
+        public void setMaxLimit(Integer maxLimit) {
+            this.maxLimit = maxLimit;
+        }
+    }
+
+    /** Hedged requests for replay-safe calls. Off unless a delay is set. */
+    public static class Hedging {
+
+        /** Wait this long for a response before sending another copy. */
+        private Duration delay;
+
+        /** Extra copies per request (default 1). */
+        private Integer maxHedges;
+
+        public Duration getDelay() {
+            return delay;
+        }
+
+        public void setDelay(Duration delay) {
+            this.delay = delay;
+        }
+
+        public Integer getMaxHedges() {
+            return maxHedges;
+        }
+
+        public void setMaxHedges(Integer maxHedges) {
+            this.maxHedges = maxHedges;
         }
     }
 
