@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/reqhelme-wordmark-dark.png" width="420">
+    <img alt="ReqHelme" src="docs/assets/reqhelme-mark.png" width="140">
+  </picture>
+</p>
+
 # ReqHelme
 
 **Master every request. Simple by default. Powerful when needed.**
