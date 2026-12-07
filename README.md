@@ -12,7 +12,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue.svg"></a>
   <img alt="Java 21+" src="https://img.shields.io/badge/Java-21%2B-orange.svg">
-  <img alt="Spring Boot 4" src="https://img.shields.io/badge/Spring%20Boot-4.2-6db33f.svg">
+  <img alt="Spring Boot 4" src="https://img.shields.io/badge/Spring%20Boot-4.1-6db33f.svg">
 </p>
 
 <p align="center">
@@ -39,8 +39,8 @@ Customer customer = client.get()
 ```
 
 > [!NOTE]
-> ReqHelme is under active development and has not been released to Maven Central yet. Until the
-> first release, [build it from source](#building-from-source). The API may change before 1.0.
+> ReqHelme follows [Semantic Versioning](https://semver.org/). Each minor version targets one
+> Spring Boot line; see [Compatibility](#compatibility).
 
 ## Why ReqHelme
 
@@ -55,7 +55,16 @@ Customer customer = client.get()
 ## Requirements
 
 - Java 21 or newer (tested on 21 and 25)
-- Spring Boot 4.2 for the Spring integration (optional: the client works in any Java application)
+- Spring Boot 4.1 for the Spring integration (optional: the client works in any Java application)
+
+## Compatibility
+
+| ReqHelme | Java | Spring Boot | Spring Framework | Jackson |
+|---|---|---|---|---|
+| 1.0.x | 21+ | 4.1.x | 7.0.x | 3.x |
+
+The client, Jackson, Micrometer, OkHttp, Resilience4j and test modules do not depend on Spring and
+work in any Java 21+ application.
 
 ## Installation
 
@@ -70,7 +79,7 @@ once and add modules without versions.
         <dependency>
             <groupId>io.github.reqhelme</groupId>
             <artifactId>reqhelme-bom</artifactId>
-            <version>0.1.0-SNAPSHOT</version>
+            <version>1.0.0</version>
             <type>pom</type>
             <scope>import</scope>
         </dependency>
@@ -89,7 +98,7 @@ Gradle (Kotlin DSL):
 
 ```kotlin
 dependencies {
-    implementation(platform("io.github.reqhelme:reqhelme-bom:0.1.0-SNAPSHOT"))
+    implementation(platform("io.github.reqhelme:reqhelme-bom:1.0.0"))
     implementation("io.github.reqhelme:reqhelme-spring-boot-starter")
 }
 ```

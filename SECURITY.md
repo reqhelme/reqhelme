@@ -12,7 +12,7 @@ updated while a fix is prepared. Credit is given in the release notes unless you
 
 ## Supported versions
 
-ReqHelme is pre-1.0. Only the latest development version receives fixes.
+Security fixes are released for the latest minor version (currently 1.0.x).
 
 ## Verifying release artifacts
 
