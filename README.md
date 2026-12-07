@@ -5,54 +5,134 @@
   </picture>
 </p>
 
-# ReqHelme
+<h1 align="center">ReqHelme</h1>
 
-**Master every request. Simple by default. Powerful when needed.**
+<p align="center">
+  <strong>Master every request. Simple by default. Powerful when needed.</strong>
+</p>
 
-ReqHelme is an HTTP integration library for Java 25 and Spring Boot 4. It gives every request a
-hard deadline, real cancellation, bounded resource usage and a consistent exception model behind a
-fluent API that will feel familiar to anyone who has used Spring's `RestClient`.
+<p align="center">
+  <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue.svg"></a>
+  <img alt="Java 25" src="https://img.shields.io/badge/Java-25-orange.svg">
+  <img alt="Spring Boot 4" src="https://img.shields.io/badge/Spring%20Boot-4.2-6db33f.svg">
+</p>
 
-> **Status: pre-alpha.** All module tests pass locally; nothing is published to Maven Central yet.
-> Group id: `io.github.reqhelme`. See [docs/progress.md](docs/progress.md).
+<p align="center">
+  <a href="docs/GETTING_STARTED.md">Getting started</a> ·
+  <a href="docs/COMPLETE_REFERENCE.md">Reference</a> ·
+  <a href="#installation">Installation</a> ·
+  <a href="#modules">Modules</a>
+</p>
 
-**Documentation:** [Getting started](docs/GETTING_STARTED.md) (five minutes) ·
-[Complete reference](docs/COMPLETE_REFERENCE.md) (every feature, option and extension point)
+---
 
-## Quick start (plain Java)
+ReqHelme is an HTTP client library for Java and Spring Boot. If you know Spring's `RestClient`, you
+already know its API. What it adds is the part production integrations usually build by hand:
+every request ends within a hard deadline, retries never duplicate a payment, tokens renew
+themselves, a slow dependency can be answered from its last good response, and every call can be
+explained afterwards.
+
+```java
+Customer customer = client.get()
+        .uri("/customers/{id}", id)
+        .timeout(Duration.ofSeconds(3))   // the whole request, not just the connect phase
+        .retrieve()
+        .body(Customer.class);
+```
+
+> [!NOTE]
+> ReqHelme is under active development and has not been released to Maven Central yet. Until the
+> first release, [build it from source](#building-from-source). The API may change before 1.0.
+
+## Why ReqHelme
+
+| Problem | What ReqHelme does |
+|---|---|
+| A request hangs long after its timeout, because the timeout only covered connecting | One **total deadline** per request (default 30 s) covering queueing, authentication, sending, waiting, reading and conversion. A body that trickles in byte by byte cannot escape it. |
+| A retry pays an invoice twice | Retries are off until you enable them, and a request that may have reached the server is retried only when it is marked replay-safe, for example with an idempotency key. |
+| Access tokens expire mid-traffic | Tokens are cached, renewed before expiry, fetched once for all concurrent callers, and a rejected token triggers one refresh and replay. |
+| A slow dependency drags your service down | Concurrency limits, circuit breaker, rate limiter, fallbacks, hedging and the last good GET response as a fallback. |
+| Nobody can tell why a call was slow | One readable log line per request with timings per phase, Micrometer metrics, tracing and an optional diagnostics page. |
+
+## Requirements
+
+- Java 25 or newer
+- Spring Boot 4.2 for the Spring integration (optional: the client works in any Java application)
+
+## Installation
+
+ReqHelme is published as a set of modules under the group id `io.github.reqhelme`. Import the BOM
+once and add modules without versions.
+
+### Spring Boot
+
+```xml
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>io.github.reqhelme</groupId>
+            <artifactId>reqhelme-bom</artifactId>
+            <version>0.1.0-SNAPSHOT</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+
+<dependencies>
+    <dependency>
+        <groupId>io.github.reqhelme</groupId>
+        <artifactId>reqhelme-spring-boot-starter</artifactId>
+    </dependency>
+</dependencies>
+```
+
+Gradle (Kotlin DSL):
+
+```kotlin
+dependencies {
+    implementation(platform("io.github.reqhelme:reqhelme-bom:0.1.0-SNAPSHOT"))
+    implementation("io.github.reqhelme:reqhelme-spring-boot-starter")
+}
+```
+
+### Plain Java
+
+```xml
+<dependency>
+    <groupId>io.github.reqhelme</groupId>
+    <artifactId>reqhelme-client</artifactId>
+</dependency>
+<dependency>
+    <groupId>io.github.reqhelme</groupId>
+    <artifactId>reqhelme-jackson</artifactId>
+</dependency>
+```
+
+`reqhelme-jackson` adds JSON support and is picked up automatically.
+
+## Quick start
+
+### Plain Java
 
 ```java
 ReqHelmeClient client = ReqHelmeClient.create("https://api.example.com");
 
 Customer customer = client.get()
-        .uri("/customers/{id}", id)
-        .timeout(Duration.ofSeconds(3))
+        .uri("/customers/{id}", 42)
         .retrieve()
         .body(Customer.class);
-```
 
-Add `reqhelme-jackson` for JSON. It registers itself, so no configuration is needed.
-
-```java
-CompletableFuture<Customer> async = client.get()
-        .uri("/customers/{id}", id)
+CompletableFuture<Customer> later = client.get()
+        .uri("/customers/{id}", 42)
         .retrieve()
-        .bodyAsync(Customer.class);   // virtual threads, never the common pool
+        .bodyAsync(Customer.class);      // runs on a virtual thread
+later.cancel(true);                      // aborts the HTTP exchange too
 ```
 
-## Quick start (Spring Boot 4)
+### Spring Boot
 
-Add `reqhelme-spring-boot-starter` and inject the preconfigured, immutable builder:
-
-```java
-@Bean
-ReqHelmeClient customerClient(ReqHelmeClient.Builder builder,
-                              @Value("${external.customer-service.base-url}") String baseUrl) {
-    return builder.baseUrl(baseUrl).timeout(Duration.ofSeconds(3)).build();
-}
-```
-
-Or declare clients in configuration and inject them by name:
+Declare clients in configuration:
 
 ```yaml
 reqhelme:
@@ -61,89 +141,138 @@ reqhelme:
   clients:
     payment-service:
       base-url: https://payment.example.com
-      ssl:
-        bundle: payment-api
+      retry:
+        enabled: true
 ```
+
+and inject them by name:
 
 ```java
-PaymentService(@Qualifier("payment-service") ReqHelmeClient client) { ... }
+@Service
+class PaymentGateway {
+
+    private final ReqHelmeClient payments;
+
+    PaymentGateway(@Qualifier("payment-service") ReqHelmeClient payments) {
+        this.payments = payments;
+    }
+
+    Receipt pay(Order order) {
+        return payments.post()
+                .uri("/payments")
+                .idempotencyKey(order.id())
+                .body(order)
+                .retrieve()
+                .body(Receipt.class);
+    }
+}
 ```
 
-The application's Jackson `JsonMapper` is reused automatically.
+Or build one in code from the injected, preconfigured builder:
 
-## What you get today
+```java
+@Bean
+ReqHelmeClient customerClient(ReqHelmeClient.Builder builder) {
+    return builder.baseUrl("https://customers.example.com").timeout(Duration.ofSeconds(3)).build();
+}
+```
 
-| Area | Behaviour |
-|---|---|
-| Deadline | One hard total deadline (default 30s) covering admission, serialization, network, body reading and conversion. Slow "trickle" bodies cannot evade it. Async futures complete on time even when the worker is stuck. |
-| Cancellation | `Future.cancel`, interruption and the deadline abort the in-flight exchange and body stream. |
-| Admission | Bounded concurrency and a bounded wait queue per client. |
-| Errors | Typed `HttpClientErrorException` / `HttpServerErrorException`, `ReqHelmeTimeoutException` (with `NOT_SENT` vs `UNKNOWN` remote outcome), `TransportException` (DNS/connect/TLS/IO), `ConversionException`. |
-| Exception mapping | Scoped handlers: request, endpoint, client, host and global, plus `@ReqHelmeAdvice` for plain Java. |
-| Conversion | Pluggable `BodyConverter` SPI; Jackson 3 module with per-client and per-request, per-direction mappers. |
-| Thread safety | Immutable client builders, immutable `RequestTemplate`s, isolated per-request state. |
-| Workloads | Resource groups with their own connection pool, executor and limits; process-wide admission limit. |
-| Transport security | Secure TLS by default; trust/key stores, mTLS, pins, SSL bundles; independent certificate and hostname verification switches; proxies; redirect policy with credential stripping; response size limit. Equal settings share one pool. |
-| Context | Context propagation (ThreadLocal, MDC) into async calls; opt-in `RequestResult` that never throws. |
-| Observability | `.logging()` with table/tree/compact/JSON output and mandatory secret redaction; `RequestObserver` SPI; Micrometer timers and Observation (tracing). |
-| Resilience | Built-in retry with replay-safety rules and a retry budget, per-attempt timeouts, circuit breaker, rate limiter, typed fallbacks and recovery budgets, all inside the deadline. |
-| Caching | GET-only cache-first and cached fallback with your TTL, identity-aware keys, recovery reported as such; deduplication of identical concurrent GETs. |
-| Authentication | Bearer, basic, API key, OAuth2 client credentials and custom JSON login endpoints; cached tokens fetched once for concurrent callers, refreshed before expiry and replayed once on 401; credentials only sent to allowed hosts. |
-| RestClient parity | URI templates, headers, cookies, API versioning, interceptors, initializers, status handlers, `exchange`, `toEntity`, buffering. See [the parity matrix](docs/spec/restclient-parity.md). |
+Your application's Jackson `JsonMapper`, `MeterRegistry` and SSL bundles are used automatically.
+
+## Features
+
+**Reliability**
+- Hard total deadline per request, with nested deadlines that can only shrink
+- Real cancellation of synchronous, asynchronous and streaming calls
+- Retry with backoff, jitter and a retry budget; replay-safety rules for non-idempotent requests
+- Circuit breaker, rate limiter, concurrency limits with request priority, typed fallbacks
+- Cache-first GETs, cached fallback, ETag revalidation and deduplication of identical concurrent GETs
+- Hedged requests, load balancing across instances, shadow traffic
+
+**Security**
+- Secure TLS by default; trust and key stores, mutual TLS, certificate pinning, Spring SSL bundles
+- Bearer, Basic, API key, OAuth2 client credentials and custom login endpoints, with token renewal
+- Credentials are sent only to the hosts they belong to, and never appear in logs or exceptions
+- Redirects are off by default; when enabled, credentials are dropped on cross-origin hops
+
+**Clean code at the call site**
+- Fluent `RestClient`-style API: URI templates, headers, cookies, interceptors, status handlers,
+  `exchange`, `toEntity`
+- Reusable request templates and immutable builders that are safe to share
+- Exception handlers scoped per request, endpoint, client, host or application (`@ReqHelmeAdvice`)
+- Orchestration helpers for sequential and parallel calls that share one deadline
+- Server-Sent Events and NDJSON streams with idle and first-event timeouts
+- Polling of long-running remote operations (`202 Accepted`) with reconciliation of uncertain outcomes
+
+**Visibility**
+- Request logs as a table, tree, compact line or JSON, with mandatory redaction
+- Micrometer timers with low-cardinality tags, and Micrometer Observation for tracing
+- MDC and context propagation into asynchronous calls
+- Optional read-only diagnostics page at `/reqhelme` (Spring MVC or WebFlux)
+
+**Testing**
+- In-memory mock transport with stubs, delays, faults and call verification
+- A real-socket mock server and the `@ReqHelmeMockTest` JUnit extension
+- Mocks generated from OpenAPI 3 or Swagger 2 documents, with request validation
+
+```java
+MockHttp mock = MockHttp.create();
+mock.on(HttpMethod.GET, "/customers/{id}").respond(MockResponse.json(200, "{\"id\":1,\"name\":\"Aysel\"}"));
+
+ReqHelmeClient client = ReqHelmeClient.builder().transport(mock).baseUrl("http://customers").build();
+```
 
 ## Modules
 
-| Artifact | Purpose | Dependencies |
-|---|---|---|
-| `reqhelme-core` | Deadlines, cancellation, execution context, admission, exception model | none |
-| `reqhelme-client` | Fluent API, converters, transport SPI, JDK `HttpClient` transport | core |
-| `reqhelme-jackson` | Jackson 3 JSON converter | client, jackson-databind |
-| `reqhelme-micrometer` | Request timers for an existing `MeterRegistry` | client, micrometer-core |
-| `reqhelme-transport-okhttp` | Optional OkHttp 5 transport | client, okhttp |
-| `reqhelme-resilience4j` | Existing Resilience4j breakers, bulkheads and rate limiters around requests | client, resilience4j |
-| `reqhelme-test` | In-memory mock transport for tests (stubs, faults, verification) | client |
-| `reqhelme-openapi` | Mocks from OpenAPI/Swagger documents with request validation | test, jackson (YAML) |
-| `reqhelme-spring-boot-autoconfigure` | Properties, injectable builder, customizers, named clients | client, Spring Boot |
-| `reqhelme-spring-boot-starter` | One dependency for Boot apps | all of the above |
-| `reqhelme-dashboard` | Optional read-only diagnostics page at `/reqhelme` (Spring MVC or WebFlux) | autoconfigure |
-| `reqhelme-bom` | Version alignment | — |
+| Module | Use it for |
+|---|---|
+| `reqhelme-spring-boot-starter` | Spring Boot applications: client, JSON and auto-configuration in one dependency |
+| `reqhelme-client` | The client itself, with the JDK `HttpClient` transport. No third-party dependencies. |
+| `reqhelme-jackson` | JSON bodies with Jackson 3 |
+| `reqhelme-micrometer` | Request metrics for an existing `MeterRegistry` |
+| `reqhelme-resilience4j` | Running requests through your existing Resilience4j circuit breakers, bulkheads and rate limiters |
+| `reqhelme-transport-okhttp` | OkHttp 5 as the transport instead of the JDK client |
+| `reqhelme-dashboard` | Diagnostics page for Spring MVC or WebFlux applications |
+| `reqhelme-test` | Mock transport, mock server and JUnit extension (test scope) |
+| `reqhelme-openapi` | Mocks from OpenAPI and Swagger documents (test scope) |
+| `reqhelme-spring-boot-autoconfigure` | Auto-configuration only, if you do not want the starter |
+| `reqhelme-core` | Deadline, cancellation and admission primitives used by all modules |
+| `reqhelme-bom` | Version alignment for all of the above |
 
-AI modules are planned; see the [roadmap](docs/roadmap.md).
+Optional modules are never pulled in by the client or the starter.
 
-## Building
-
-Requires JDK 25.
-
-```bash
-./mvnw verify
-```
-
-Ordinary builds need no signing key or credentials. Releases are made locally by the maintainer;
-see [docs/RELEASING.md](docs/RELEASING.md).
+> [!IMPORTANT]
+> The diagnostics dashboard is off by default. When you enable it
+> (`reqhelme.dashboard.enabled=true`), ReqHelme does not add authentication: restrict `/reqhelme`
+> at the network level (firewall, ingress or reverse proxy).
 
 ## Documentation
 
-- [Getting started](docs/GETTING_STARTED.md) and the [complete reference](docs/COMPLETE_REFERENCE.md)
-- [Architecture](docs/architecture/architecture.md) and [ADRs](docs/architecture/adr/)
-- [Requirements](docs/spec/requirements.md)
-- [API and defaults](docs/spec/api-and-defaults.md)
-- [RestClient parity](docs/spec/restclient-parity.md)
-- [Roadmap](docs/roadmap.md), [progress](docs/progress.md), [open questions](docs/open-questions.md)
-- [Test matrix](docs/testing/test-matrix.md)
-- [Releasing](docs/RELEASING.md)
+- [Getting started](docs/GETTING_STARTED.md): installation, the essential features and practical
+  scenarios in a few minutes, including migrating from `RestClient`
+- [Complete reference](docs/COMPLETE_REFERENCE.md): every option, default, configuration property
+  and extension point
+- [Changelog](CHANGELOG.md)
 
-## Dashboard access
+## Building from source
 
-The diagnostics dashboard (`reqhelme-dashboard`) is off by default and served by your application
-at `/reqhelme` when `reqhelme.dashboard.enabled=true`. ReqHelme does not add authentication to it:
-**restrict access at the network level** (firewall, ingress or reverse-proxy rules) so the path is
-reachable only from where you need it. A warning is logged at startup whenever it is enabled. It
-never requires Spring Security and never changes your application's security configuration.
+Requires JDK 25. The Maven wrapper is included.
+
+```bash
+./mvnw install
+```
+
+This installs all modules into your local Maven repository, so the dependencies above resolve.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Commits are signed off under the [DCO](DCO).
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first; commits are signed
+off under the [Developer Certificate of Origin](DCO). Design decisions are recorded in
+[docs/architecture](docs/architecture/architecture.md), planned work in the [roadmap](docs/roadmap.md),
+and the release process in [docs/RELEASING.md](docs/RELEASING.md).
+
+To report a security vulnerability, follow [SECURITY.md](SECURITY.md) instead of opening an issue.
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+ReqHelme is licensed under the [Apache License 2.0](LICENSE).
