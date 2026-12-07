@@ -64,6 +64,16 @@ public class FaultController {
         return ResponseEntity.status(status).body(Map.of("call", call, "status", status));
     }
 
+    /** The first call per {@code name} takes {@code ms}; later calls answer at once (hedging demo). */
+    @GetMapping("/slow-first/{name}")
+    public Map<String, Object> slowFirst(@PathVariable String name, @RequestParam(defaultValue = "2000") long ms) {
+        int call = state.hit(PREFIX + "slow-first." + name);
+        if (call == 1) {
+            sleep(ms);
+        }
+        return Map.of("call", call);
+    }
+
     /** Fails every second call with 503. */
     @GetMapping("/intermittent")
     public ResponseEntity<Map<String, Object>> intermittent() {

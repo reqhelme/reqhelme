@@ -26,7 +26,8 @@ import java.util.function.Supplier;
  *         .execute();
  * }</pre>
  *
- * <p>Only failures with {@link RemoteOutcome#UNKNOWN} are reconciled; everything else, including
+ * <p>Only failures with {@link RemoteOutcome#UNKNOWN} (directly or as the cause of an exception mapped
+ * by an exception handler) are reconciled; everything else, including
  * caller cancellation, propagates unchanged. The lookup is retried while it answers
  * {@link LookupResult.Kind#UNKNOWN} or fails, within the budget. The budget runs inside the current
  * {@link RequestScope}, so reserve it there: a scope that already expired leaves no time to look.
@@ -56,6 +57,7 @@ public final class Reconciliation<T> {
     private static final Duration DEFAULT_BUDGET = Duration.ofSeconds(5);
     private static final Duration DEFAULT_LOOKUP_DELAY = Duration.ofMillis(200);
     private static final int DEFAULT_LOOKUPS = 3;
+    private static final int MAX_CAUSE_DEPTH = 10;
 
     private final Supplier<? extends T> attempt;
     private final Supplier<LookupResult<T>> lookup;
@@ -204,15 +206,29 @@ public final class Reconciliation<T> {
         return !scope.isCancelled();
     }
 
+    /** Also looks through causes, so failures mapped by exception handlers are still recognized. */
     private static boolean isUnknown(RuntimeException e) {
-        if (!(e instanceof ReqHelmeException failure) || failure.getRemoteOutcome() != RemoteOutcome.UNKNOWN) {
+        ReqHelmeException failure = reqHelmeFailure(e);
+        if (failure == null || failure.getRemoteOutcome() != RemoteOutcome.UNKNOWN) {
             return false;
         }
-        return !(e instanceof ReqHelmeCancelledException cancelled
+        return !(failure instanceof ReqHelmeCancelledException cancelled
                 && cancelled.getReason() == CancellationReason.CALLER);
     }
 
+    private static ReqHelmeException reqHelmeFailure(Throwable e) {
+        Throwable current = e;
+        for (int depth = 0; current != null && depth < MAX_CAUSE_DEPTH; depth++) {
+            if (current instanceof ReqHelmeException failure) {
+                return failure;
+            }
+            current = current.getCause();
+        }
+        return null;
+    }
+
     private static String requestId(RuntimeException e) {
-        return e instanceof ReqHelmeException failure ? failure.getRequestId() : null;
+        ReqHelmeException failure = reqHelmeFailure(e);
+        return failure == null ? null : failure.getRequestId();
     }
 }
