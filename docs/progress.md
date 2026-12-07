@@ -14,8 +14,9 @@ Covered: conditional revalidation (ETag / Last-Modified, 304 refresh, source REV
          Dashboard on WebFlux (shared JSON/headers), startup-warning, context-path and reactive tests.
          Sampling: LoggingOptions.sampleSuccesses(rate) and reqhelme.dashboard.success-sample-rate
          (failures and slow requests always kept; statistics count everything; sampled-out count shown).
-Next: OkHttp transport + benchmark harness, Resilience4j adapter, HMAC signing, certificate rotation,
-      Spring properties for the new options, Phase 16.
+         Spring properties: max-concurrent-requests-per-origin, adaptive-concurrency.*, hedging.*,
+         logging.success-sample-rate. HmacRequestSigner, CertificateReloader.
+Next: Resilience4j adapter, OkHttp transport + benchmark harness, Phase 16.
 ```
 
 ## 2026-12-07 — Batch 12: Phase 13 streaming, routing and admission

@@ -13,7 +13,7 @@ security review, and a report in `progress.md`.
 | 4 | Pools and resource groups, global/origin admission, priority | groups, global limiter, pool sharing written; origin limits and priority pending |
 | 5 | Observability and Spring Boot 4 starter (converter and JsonMapper reuse, properties) | done except sampling and Spring converter/interceptor adapters |
 | 6 | Resilience (native + Resilience4j adapter) | native resilience written; Resilience4j adapter pending |
-| 7 | Authentication | providers, token cache, OAuth2, custom login written; Spring Security adapter and signing pending |
+| 7 | Authentication | providers, token cache, OAuth2, custom login, HMAC signing, certificate rotation written; Spring Security adapter deferred by owner |
 | 8 | GET cache and dedup | written (revalidation and cache adapters pending) |
 | 9 | Mocking and contracts | MockHttp and OpenAPI mock written; embedded server mode and test annotations pending |
 | 10 | Dashboard (public beta gate): `/reqhelme`, read-only, redacted, startup warning about network-level access, README note, path conflict detection | written (Spring MVC and WebFlux) |

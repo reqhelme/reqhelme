@@ -48,3 +48,14 @@ which selects a compatible pool instead of mutating a shared one.
 | Redirects | handled by ReqHelme, not the transport |
 
 Unsupported options are not exposed as settings, so they can't be silently ignored.
+
+## Addendum: certificate rotation
+
+`CertificateReloader` supplies one `SSLContext` whose key and trust managers delegate to the
+currently loaded stores.
+- Files are checked during handshakes at most once per interval (default 1 minute), with no
+  background thread, or on `reload()`. A file is reloaded when its modification time or size
+  changes.
+- An unreadable or half-written file keeps the previous material and is reported by `lastError()`.
+- New handshakes pick up new material; pooled connections keep theirs until closed.
+- Passwords come from suppliers and are wiped after loading.

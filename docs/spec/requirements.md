@@ -35,7 +35,7 @@ Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
 | R05.3 | Single-flight dedup | 8 | W | ADR-0013 |
 | R06 | Native retry, breaker, bulkhead, rate limiter, fallback; Resilience4j adapter | 6 | W: retry, retry budget, per-attempt timeout, breaker, rate limiter, typed fallback, recovery budget; P: Resilience4j | ADR-0011 |
 | R07 | GET-only cache and cache fallback with explicit TTL | 8 | W | ADR-0013 |
-| R08 | Authentication and token lifecycle | 7 | W: providers, scoping, token cache, OAuth2 CC, custom JSON login, 401 replay; P: Spring Security adapter, HMAC signing, cert rotation, distributed tokens | ADR-0012 |
+| R08 | Authentication and token lifecycle | 7 | W: providers, scoping, token cache, OAuth2 CC, custom JSON login, 401 replay, HMAC signing, certificate rotation; P: Spring Security adapter (deferred by owner), distributed tokens | ADR-0012 |
 | R09 | Remote async operations, reconciliation, idempotency | 12 | W (webhooks/persistence out of scope, see ADR) | ADR-0016 |
 | R10 | Lifecycle events, formats, masking, Micrometer/OTel | 5 | W: summaries, formats, redaction, Micrometer, Observation (tracing via Micrometer Tracing/OTel bridge); P: sampling, direct OTel without Micrometer | ADR-0009 |
 | R11 | Dashboard at `/reqhelme` (path `reqhelme.dashboard.path`, off by default, read-only, no ReqHelme auth; supersedes `/http-requests-info` per `DASHBOARD_PROMPT.md`, no alias) | 10 | W | architecture.md "Dashboard endpoints" |

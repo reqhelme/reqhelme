@@ -37,3 +37,16 @@ Status: accepted (Phase 7, first part)
 
 Spring Security `OAuth2AuthorizedClientManager` adapter, HMAC request signing, mTLS certificate
 rotation, distributed token storage, auth events in summaries and the dashboard.
+
+## Addendum: HMAC request signing
+
+`HmacRequestSigner` is a request interceptor and is registered last. For allowlisted hosts only, it
+adds:
+- an RFC 9530 `Content-Digest` (SHA-256) over the exact body bytes (streaming bodies are refused unless
+  explicitly allowed as `UNSIGNED-PAYLOAD`);
+- a timestamp header;
+- `X-Signature: keyId,algorithm,signature`: HMAC-SHA256 over method, path with query, host, timestamp
+  and digest. The canonical string can be replaced for servers with their own scheme.
+
+The secret is read from a supplier per request and only a copy of it is wiped. Retries reuse the
+signed request, and a signature never reaches a host outside the allowlist.
