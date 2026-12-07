@@ -32,6 +32,9 @@ until 1.0.0 the public API may change between minor versions.
   `auth.oauth2.shared-cache`) lets application instances reuse one access token.
 - `RuntimePolicies`: change timeout, retry, circuit breaker, rate limit and concurrency limit of
   running clients with validated, atomic updates and change listeners.
+- Webhooks: `WebhookVerifier` (HMAC signatures with key rotation, timestamp tolerance, replay
+  protection, size limit), `OperationCallbacks` to settle `RemoteOperation`s from callbacks, and
+  `OperationStore` to resume pending operations after a restart.
 
 ### Changed
 

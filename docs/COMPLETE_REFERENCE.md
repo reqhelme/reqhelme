@@ -1410,8 +1410,51 @@ r.path();   // DIRECT, RECONCILED or RESUBMITTED
   one more attempt. Still unknown after the lookups raises `UnknownOutcomeException`.
 - The lookup budget runs inside the current scope, so reserve it there.
 
-Webhook/callback receivers and persistence of operation state are not provided; store
-`statusUri()` and use `resume`.
+### Webhooks and callbacks
+
+Many providers report completion with a webhook instead of (or as well as) a status resource.
+`WebhookVerifier` checks a delivery before your code trusts it, and `OperationCallbacks` lets it
+finish the matching `RemoteOperation` right away.
+
+```java
+WebhookVerifier verifier = WebhookVerifier.builder()
+        .signatureHeader("X-Signature").signaturePrefix("sha256=")   // hex HMAC-SHA256 by default
+        .secret(() -> secrets.current()).secret(() -> secrets.previous())   // rotation
+        .timestampHeader("X-Timestamp")                              // epoch seconds, 5 min tolerance
+        .signedPayload(WebhookVerifier.SignedPayload.TIMESTAMP_DOT_BODY)
+        .idHeader("X-Delivery-Id").replayGuard(InMemoryReplayGuard.create(100_000))
+        .build();
+
+OperationCallbacks callbacks = OperationCallbacks.create(operationStore);   // store optional
+
+// when submitting
+RemoteOperation<Job> op = RemoteOperation.submit(client, request, policy);
+callbacks.register(jobId, op);
+
+// in your webhook endpoint (Spring MVC shown; any framework works)
+@PostMapping("/webhooks/jobs")
+ResponseEntity<Void> jobEvent(@RequestHeader HttpHeaders headers, @RequestBody byte[] body) {
+    try {
+        VerifiedWebhook webhook = verifier.verify(toReqHelme(headers), body);
+        callbacks.signal(parseJobId(webhook.body()));
+        return ResponseEntity.noContent().build();
+    } catch (WebhookVerificationException e) {
+        return ResponseEntity.status(401).build();
+    }
+}
+```
+
+- Verification uses the raw body bytes, compares signatures in constant time, accepts any configured
+  secret during a rotation, rejects deliveries outside the timestamp tolerance and repeated delivery
+  ids, and refuses bodies over `maxBodyBytes` (1 MiB) before hashing. `WebhookVerificationException`
+  carries a `Reason` and never the body or secrets.
+- With several instances, use a shared `ReplayGuard` (for example Redis `SET NX` with expiry).
+- A callback is a hint, not the result: `signal` polls the operation's status resource at once on a
+  virtual thread and the operation settles from that answer. A forged callback cannot complete an
+  operation; it only causes one extra poll.
+- With an `OperationStore`, registered operations are saved (key, status URI, time) and removed
+  when they settle. After a restart, `callbacks.restore(client, policy)` resumes them.
+- At most 10 000 operations are pending per `OperationCallbacks` by default.
 
 ---
 
@@ -2087,7 +2130,6 @@ Approved scope that is not implemented in this version:
 
 - AI modules (provider adapters, token budgets, model routing): planned for a later release.
 - WebSocket and bidirectional streaming.
-- Webhook/callback receivers and persisted operation state for remote operations.
 - Spring Security `OAuth2AuthorizedClientManager` adapter.
 - Distributed token caches.
 - Runtime policy updates (other than adaptive concurrency).
