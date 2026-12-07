@@ -7,6 +7,8 @@ import io.github.reqhelme.core.MonotonicClock;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Objects;
@@ -87,6 +89,31 @@ public final class Auth {
 
     public static TokenCache tokens(TokenSource source, TokenCacheOptions options) {
         return new TokenCache(source, options, MonotonicClock.system());
+    }
+
+    /**
+     * Like {@link #tokens(TokenSource)}, but instances that use the same {@code store} and
+     * {@code key} share one access token: a valid stored token is used instead of calling the token
+     * endpoint, and newly fetched tokens are stored for the others. Use one key per credential
+     * identity (token endpoint, client, scopes, audience); never put secrets in the key.
+     *
+     * <p>Instances fetching at the same moment may each get a token; the store then keeps the
+     * latest. A token rejected with 401 is removed from the store as well.
+     */
+    public static TokenCache sharedTokens(TokenSource source, SharedTokenStore store, String key) {
+        return sharedTokens(source, store, key, TokenCacheOptions.defaults());
+    }
+
+    public static TokenCache sharedTokens(TokenSource source, SharedTokenStore store, String key,
+                                          TokenCacheOptions options) {
+        return sharedTokens(source, store, key, options, MonotonicClock.system(), Clock.systemUTC());
+    }
+
+    /** For tests: controllable monotonic and wall clocks. */
+    public static TokenCache sharedTokens(TokenSource source, SharedTokenStore store, String key,
+                                          TokenCacheOptions options, MonotonicClock clock, Clock wallClock) {
+        Duration minRemaining = options.refreshBefore().multipliedBy(2);
+        return new TokenCache(new SharedTokenSource(source, store, key, minRemaining, wallClock), options, clock);
     }
 
     /** For tests: a cache driven by a controllable clock. */

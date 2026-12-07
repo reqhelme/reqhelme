@@ -22,11 +22,17 @@ import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.ssl.SslBundles;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.util.ClassUtils;
 
 import javax.net.ssl.SSLContext;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -39,6 +45,8 @@ import java.util.stream.Stream;
 final class ClientPropertiesApplier {
 
     private static final String API_KEY_HEADER = "x-api-key";
+    private static final String KEY_DIGEST = "SHA-256";
+    private static final String SHARED_TOKEN_KEY_PREFIX = "reqhelme-token:";
 
     private static final Set<String> CREDENTIAL_HEADERS =
             Stream.concat(HttpHeaders.CREDENTIAL_HEADER_KEYS.stream(), Stream.of(API_KEY_HEADER))
@@ -369,12 +377,41 @@ final class ClientPropertiesApplier {
             if (oauth2.getAudience() != null) {
                 source.audience(oauth2.getAudience());
             }
-            provider = io.github.reqhelme.client.auth.Auth.tokens(source.build());
+            provider = oauth2.getSharedCache() == null
+                    ? io.github.reqhelme.client.auth.Auth.tokens(source.build())
+                    : io.github.reqhelme.client.auth.Auth.sharedTokens(source.build(),
+                            new SpringCacheTokenStore(sharedCache(oauth2.getSharedCache(), path + ".oauth2.shared-cache")),
+                            oauth2.getSharedCacheKey() != null ? oauth2.getSharedCacheKey() : sharedCacheKey(oauth2));
         }
         List<String> hosts = auth.getHosts();
         return hosts == null || hosts.isEmpty()
                 ? builder.auth(provider)
                 : builder.auth(provider, hosts.toArray(String[]::new));
+    }
+
+    private Cache sharedCache(String name, String path) {
+        CacheManager manager = beanFactory.getBeanProvider(CacheManager.class).getIfUnique();
+        if (manager == null) {
+            throw new ReqHelmeConfigurationException(path + " needs a unique CacheManager bean");
+        }
+        Cache cache = manager.getCache(name);
+        if (cache == null) {
+            throw new ReqHelmeConfigurationException(path + ": CacheManager has no cache named '" + name + "'");
+        }
+        return cache;
+    }
+
+    /** Identifies the credential without containing the secret. */
+    private static String sharedCacheKey(ReqHelmeProperties.OAuth2 oauth2) {
+        String identity = String.join("|", oauth2.getTokenUri(), oauth2.getClientId(),
+                oauth2.getScopes() == null ? "" : String.join(" ", oauth2.getScopes()),
+                oauth2.getAudience() == null ? "" : oauth2.getAudience());
+        try {
+            byte[] digest = MessageDigest.getInstance(KEY_DIGEST).digest(identity.getBytes(StandardCharsets.UTF_8));
+            return SHARED_TOKEN_KEY_PREFIX + HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(KEY_DIGEST + " is not available", e);
+        }
     }
 
     private static <T> T first(T own, T parent, T fallback) {

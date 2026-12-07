@@ -22,4 +22,8 @@ public interface TokenSource {
     default AccessToken refresh(AccessToken current, Deadline deadline) throws IOException {
         return fetch(deadline);
     }
+
+    /** Called once when the server rejected {@code token}; sources that cache or share tokens drop it. */
+    default void invalidate(AccessToken token) {
+    }
 }
