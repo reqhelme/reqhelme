@@ -11,7 +11,6 @@
 
 <p align="center">
   <a href="https://central.sonatype.com/namespace/io.github.reqhelme"><img alt="Maven Central" src="https://img.shields.io/maven-central/v/io.github.reqhelme/reqhelme-client?label=Maven%20Central"></a>
-  <a href="https://github.com/reqhelme/reqhelme/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/reqhelme/reqhelme/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue.svg"></a>
   <img alt="Java 21+" src="https://img.shields.io/badge/Java-21%2B-orange.svg">
   <img alt="Spring Boot 4" src="https://img.shields.io/badge/Spring%20Boot-4.2-6db33f.svg">
