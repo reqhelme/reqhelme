@@ -28,6 +28,9 @@ until 1.0.0 the public API may change between minor versions.
 - Test support: verification filters, `RecordingObserver`, `MockResponse.oauth2Token`, and a
   `transport` property to put a `MockHttp` behind Spring-managed clients.
 - `Sequence.executeAsync` with context propagators.
+- Webhooks: `WebhookVerifier` (HMAC signatures with key rotation, timestamp tolerance, replay
+  protection, size limit), `OperationCallbacks` to settle `RemoteOperation`s from callbacks, and
+  `OperationStore` to resume pending operations after a restart.
 
 ### Changed
 
