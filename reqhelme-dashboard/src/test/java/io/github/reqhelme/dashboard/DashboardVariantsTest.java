@@ -14,7 +14,6 @@ import org.springframework.http.CacheControl;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.context.support.GenericWebApplicationContext;
 
 import java.text.MessageFormat;
 import java.time.Clock;
@@ -66,7 +65,7 @@ class DashboardVariantsTest {
         };
         logger.addHandler(handler);
         try {
-            new WebApplicationContextRunner(GenericWebApplicationContext::new)
+            new WebApplicationContextRunner(DashboardTest::servletContext)
                     .withConfiguration(AutoConfigurations.of(ReqHelmeAutoConfiguration.class,
                             ReqHelmeDashboardAutoConfiguration.class))
                     .withPropertyValues(ENABLED, "reqhelme.dashboard.path=/ops/http")

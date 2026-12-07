@@ -7,7 +7,9 @@ import io.github.reqhelme.core.RemoteOutcome;
 import io.github.reqhelme.spring.boot.ReqHelmeAutoConfiguration;
 import io.github.reqhelme.spring.boot.ReqHelmeProperties;
 import org.hamcrest.Matchers;
+import jakarta.servlet.Filter;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockServletContext;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.test.web.servlet.MockMvc;
@@ -23,6 +25,7 @@ import org.springframework.web.servlet.function.RouterFunction;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -117,7 +120,7 @@ class DashboardTest {
     }
 
     private final WebApplicationContextRunner runner = new WebApplicationContextRunner(
-            GenericWebApplicationContext::new)
+            DashboardTest::servletContext)
             .withConfiguration(AutoConfigurations.of(ReqHelmeAutoConfiguration.class,
                     ReqHelmeDashboardAutoConfiguration.class));
 
@@ -136,8 +139,18 @@ class DashboardTest {
     @Test
     void neverRegistersSecurityInfrastructure() {
         runner.withPropertyValues("reqhelme.dashboard.enabled=true")
-                .run(context -> assertThat(context.getBeanDefinitionNames())
-                        .noneMatch(name -> name.toLowerCase().contains("security") || name.toLowerCase().contains("filter")));
+                .run(context -> {
+                    assertThat(context.getBeansOfType(Filter.class)).isEmpty();
+                    assertThat(context.getBeanDefinitionNames())
+                            .noneMatch(name -> name.toLowerCase(Locale.ROOT).contains("security"));
+                });
+    }
+
+    /** A web context with a mock servlet context, which {@code @EnableWebMvc} needs. */
+    static GenericWebApplicationContext servletContext() {
+        GenericWebApplicationContext context = new GenericWebApplicationContext();
+        context.setServletContext(new MockServletContext());
+        return context;
     }
 
     @Test
