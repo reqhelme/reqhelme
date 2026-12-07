@@ -28,6 +28,8 @@ until 1.0.0 the public API may change between minor versions.
 - Test support: verification filters, `RecordingObserver`, `MockResponse.oauth2Token`, and a
   `transport` property to put a `MockHttp` behind Spring-managed clients.
 - `Sequence.executeAsync` with context propagators.
+- WebSocket client: `WebSocketConnector` with handshake authentication, connect and idle timeouts,
+  message size limits, backpressure and serialized, time-bounded sends.
 
 ### Changed
 

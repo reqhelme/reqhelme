@@ -1394,6 +1394,43 @@ try (EventStream<Price> prices = NdJson.open(client.get().uri("/prices.ndjson"),
 Binary downloads: `exchange((req, res) -> copy(res.body()), true)` or `body(byte[].class)` for
 small ones. Streaming uploads: `body(StreamingBody)`. WebSocket is not supported.
 
+### WebSocket
+
+```java
+WebSocketConnector connector = WebSocketConnector.builder()
+        .auth(Auth.tokens(oauth2))                   // any AuthProvider; applied to the handshake
+        .headerProvider(correlationHeaders)
+        .connectTimeout(Duration.ofSeconds(5))       // TCP connect plus handshake
+        .idleTimeout(Duration.ofSeconds(60))         // nothing received for this long closes it
+        .maxMessageBytes(256 * 1024)
+        .build();
+
+WebSocketSession session = connector.connect(URI.create("wss://stream.example.com/prices"),
+        new WebSocketHandler() {
+            @Override
+            public void onText(WebSocketSession s, String message) { prices.update(message); }
+
+            @Override
+            public void onError(WebSocketSession s, Throwable error) { log.warn("price stream", error); }
+        });
+session.sendText("{\"subscribe\":\"USD/AZN\"}");
+...
+session.close();                                     // or session.closeFuture().join()
+```
+
+- Handler calls for one session never overlap, and the next message is requested only after the
+  handler returns, so a slow consumer slows the server down instead of filling memory.
+- Fragmented messages are joined up to `maxMessageBytes` (1 MiB by default); a larger message closes
+  the session with status 1009 and reports a `StreamFormatException`.
+- The idle timeout counts messages, pings and pongs; on expiry `onError` receives a
+  `ReqHelmeTimeoutException` (kind `STREAM_IDLE`) and the session closes.
+- Sends are serialized and each waits at most `sendTimeout` (10 s); a send that cannot complete drops
+  the connection. A handler exception closes the session with 1011.
+- Credentials are sent only in the handshake to the URI you connect to. Protocol headers
+  (`Sec-WebSocket-*`, `Upgrade`, `Connection`) are managed by the JDK.
+- `onClose` is called exactly once, also when the connection drops (status 1006).
+- Each session owns its JDK HTTP client, released when the session ends.
+
 ---
 
 ## 13. Routing: load balancing and shadow traffic
@@ -2020,7 +2057,6 @@ settings. Until then:
 Approved scope that is not implemented in this version:
 
 - AI modules (provider adapters, token budgets, model routing): planned for a later release.
-- WebSocket and bidirectional streaming.
 - Webhook/callback receivers and persisted operation state for remote operations.
 - Spring Security `OAuth2AuthorizedClientManager` adapter.
 - Distributed token caches.
