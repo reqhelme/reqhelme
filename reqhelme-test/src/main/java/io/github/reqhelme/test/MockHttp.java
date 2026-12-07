@@ -54,6 +54,7 @@ public final class MockHttp implements HttpTransport {
 
     private final List<Stub> stubs = new CopyOnWriteArrayList<>();
     private final List<RecordedRequest> requests = new CopyOnWriteArrayList<>();
+    private final List<RecordedRequest> unmatched = new CopyOnWriteArrayList<>();
 
     private MockHttp() {
     }
@@ -71,6 +72,16 @@ public final class MockHttp implements HttpTransport {
         return List.copyOf(requests);
     }
 
+    /** Requests that matched no stub (they failed instead of reaching any network). */
+    public List<RecordedRequest> unmatchedRequests() {
+        return List.copyOf(unmatched);
+    }
+
+    /** Serves these stubs on a loopback port for tests that need a real socket. */
+    public MockServer startServer() {
+        return MockServer.start(this);
+    }
+
     public Verification verify(HttpMethod method, String pathTemplate) {
         PathTemplate template = PathTemplate.parse(pathTemplate);
         List<RecordedRequest> matching = requests.stream()
@@ -83,6 +94,7 @@ public final class MockHttp implements HttpTransport {
     public void reset() {
         stubs.clear();
         requests.clear();
+        unmatched.clear();
     }
 
     @Override
@@ -99,13 +111,10 @@ public final class MockHttp implements HttpTransport {
         context.checkActive();
         RecordedRequest recorded = new RecordedRequest(request.method(), request.uri(), request.headers(),
                 body(request.body()));
-        requests.add(recorded);
-        Stub stub = find(recorded);
-        if (stub == null) {
-            throw new MockMismatchException("No stub for " + request.method() + " " + request.uri().getRawPath()
-                    + "; registered: " + describeStubs(), context.requestId());
+        MockResponse response = resolve(recorded);
+        if (response == null) {
+            throw new MockMismatchException(mismatchMessage(recorded), context.requestId());
         }
-        MockResponse response = stub.next(recorded);
         waitFor(response.delay(), context);
         if (response.fault() != null) {
             fail(response.fault(), context);
@@ -115,6 +124,22 @@ public final class MockHttp implements HttpTransport {
                 ? new ByteArrayInputStream(response.body())
                 : new TrickleStream(response.body(), response.trickleInterval(), context);
         return new MockClientResponse(HttpStatus.of(response.status()), response.headers(), body);
+    }
+
+    /** Records the request and returns the matching stub's next response, or {@code null} if none matches. */
+    MockResponse resolve(RecordedRequest recorded) {
+        requests.add(recorded);
+        Stub stub = find(recorded);
+        if (stub == null) {
+            unmatched.add(recorded);
+            return null;
+        }
+        return stub.next(recorded);
+    }
+
+    String mismatchMessage(RecordedRequest recorded) {
+        return "No stub for " + recorded.method() + " " + recorded.uri().getRawPath() + "; registered: "
+                + describeStubs();
     }
 
     private Stub find(RecordedRequest request) {

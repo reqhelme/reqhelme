@@ -8,7 +8,10 @@ Phase / status: IN PROGRESS. Owner build of batches 10-12 ran: core green; clien
          OAuth2 test body). Stream idle watchdog now armed at the earliest limit.
 Covered: conditional revalidation (ETag / Last-Modified, 304 refresh, source REVALIDATED),
          CachedResponseCodec, SpringCacheResponseCache + reqhelme.cache.spring-cache / shared.
-Next: embedded mock server and test annotations, dashboard tests and WebFlux variant, sampling.
+         MockServer (stubs served on loopback sockets, 501 + recording for unmatched, wire faults,
+         delays and trickle), @ReqHelmeMockTest / MockHttpExtension (per-test MockHttp and MockServer
+         parameters, fails on unmatched requests).
+Next: dashboard tests and WebFlux variant, sampling.
 ```
 
 ## 2026-12-07 — Batch 12: Phase 13 streaming, routing and admission
