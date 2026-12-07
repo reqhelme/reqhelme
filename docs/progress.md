@@ -18,7 +18,13 @@ Covered: conditional revalidation (ETag / Last-Modified, 304 refresh, source REV
          logging.success-sample-rate. HmacRequestSigner, CertificateReloader.
          reqhelme-resilience4j (Resilience4jInterceptor).
          reqhelme-transport-okhttp (OkHttpTransport, TransportTls), reqhelme-benchmarks (-Pbenchmarks).
-Next: Phase 16 (examples/ environment, hardening), then DEPLOYMENT_PROMPT and DOCUMENTATION_PROMPT.
+         examples/: downstream-test-service (8081 + raw fault socket 8082), reqhelme-demo-service (8080,
+         starter + dashboard from ~/.m2), end-to-end-tests (both apps in-process, 22 scenarios),
+         requests/*.http, SCENARIOS.md, k6 load scripts, IntelliJ run configurations, TLS script,
+         optional Redis compose. Owner instruction: no unit tests inside examples/.
+         Library fix found while writing the demo: Reconciliation recognizes unknown outcomes through
+         exceptions mapped by exception handlers.
+Next: owner builds library and examples; then DEPLOYMENT_PROMPT, then DOCUMENTATION_PROMPT.
 ```
 
 ## 2026-12-07 — Batch 12: Phase 13 streaming, routing and admission
