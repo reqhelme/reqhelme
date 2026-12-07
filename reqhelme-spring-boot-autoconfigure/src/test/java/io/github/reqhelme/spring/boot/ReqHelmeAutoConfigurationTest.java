@@ -330,7 +330,7 @@ class ReqHelmeAutoConfigurationTest {
                 .withUserConfiguration(MockTransportConfiguration.class)
                 .run(context -> {
                     MockHttp mock = context.getBean(MockHttp.class);
-                    mock.on(HttpMethod.GET, "/orders/{id}").respond(MockResponse.json(200, "\"order 7\""));
+                    mock.on(HttpMethod.GET, "/orders/{id}").respond(MockResponse.text(200, "order 7"));
                     ReqHelmeClient orders = context.getBean(ReqHelmeClients.class).get("orders");
                     assertThat(orders.get().uri("/orders/{id}", 7).retrieve().body(String.class)).isEqualTo("order 7");
                     mock.verify(HttpMethod.GET, "/orders/{id}").times(1);
