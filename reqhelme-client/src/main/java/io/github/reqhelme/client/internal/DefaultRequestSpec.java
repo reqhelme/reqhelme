@@ -350,6 +350,17 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
     }
 
     @Override
+    public ReqHelmeClient.RequestBodySpec idempotencyKey(String key) {
+        Objects.requireNonNull(key, "key");
+        if (key.isBlank() || key.chars().anyMatch(c -> c < 0x20 || c == 0x7f)) {
+            throw new IllegalArgumentException("Idempotency key must be non-blank and contain no control characters");
+        }
+        headers.set(HttpHeaders.IDEMPOTENCY_KEY, key);
+        this.idempotent = true;
+        return this;
+    }
+
+    @Override
     public ReqHelmeClient.RequestBodySpec recoveryBudget(Duration budget) {
         Objects.requireNonNull(budget, "budget");
         if (budget.isNegative() || budget.isZero()) {

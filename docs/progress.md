@@ -1,5 +1,18 @@
 # Progress
 
+## 2026-12-07 — Batch 11: Phase 12 remote operations and idempotency
+
+```text
+Phase / status: IN PROGRESS. Written, not yet built (batch 10 also unbuilt).
+Covered: idempotencyKey(..) on requests, RemoteOperation (submit/resume, policy-driven polling with
+         Retry-After, backoff, jitter, per-poll and operation budgets, no overlapping polls, SSRF-safe
+         Location handling, sync/async await, result fetch, local cancel), Reconciliation of UNKNOWN
+         outcomes (lookup, budget, optional single resubmission), RetryAfter parser made public,
+         RequestScope.within(..) public.
+Not covered: webhook receivers and persistence (ADR-0016).
+Next: Phase 13 streaming and advanced routing.
+```
+
 ## 2026-12-07 — Batch 10: Phase 11 orchestration
 
 ```text

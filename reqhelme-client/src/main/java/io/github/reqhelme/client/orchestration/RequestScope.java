@@ -206,11 +206,16 @@ public final class RequestScope {
         watchdog.unregister();
     }
 
-    <T, X extends Throwable> T bind(ScopedValue.CallableOp<? extends T, X> body) throws X {
+    /**
+     * Runs {@code body} with this scope as the current one, typically on another thread that should
+     * keep the scope's deadline and cancellation (capture the scope with {@link #current()} first).
+     */
+    public <T, X extends Throwable> T within(ScopedValue.CallableOp<? extends T, X> body) throws X {
         return ScopedValue.where(CURRENT, this).call(body);
     }
 
-    void bind(Runnable body) {
+    /** Runnable variant of {@link #within(ScopedValue.CallableOp)}. */
+    public void within(Runnable body) {
         ScopedValue.where(CURRENT, this).run(body);
     }
 
@@ -262,7 +267,7 @@ public final class RequestScope {
             RequestScope scope = open(timeout, headers, attributes);
             try {
                 scope.checkActive();
-                return scope.bind(body);
+                return scope.within(body);
             } finally {
                 scope.close();
             }
@@ -274,7 +279,7 @@ public final class RequestScope {
             RequestScope scope = open(timeout, headers, attributes);
             try {
                 scope.checkActive();
-                scope.bind(body);
+                scope.within(body);
             } finally {
                 scope.close();
             }

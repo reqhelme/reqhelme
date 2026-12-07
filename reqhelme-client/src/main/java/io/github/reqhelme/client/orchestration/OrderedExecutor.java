@@ -313,7 +313,7 @@ public final class OrderedExecutor implements AutoCloseable {
         /** Runs the work in the task's scope; returns {@code false} if it failed. */
         boolean execute() {
             try {
-                T value = scope.bind(work::get);
+                T value = scope.within(work::get);
                 future.complete(value);
                 return true;
             } catch (Throwable t) {

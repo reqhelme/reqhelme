@@ -5,6 +5,7 @@ import io.github.reqhelme.client.auth.AuthProvider;
 import io.github.reqhelme.client.http.ClientRequest;
 import io.github.reqhelme.client.http.ClientResponse;
 import io.github.reqhelme.client.http.HttpHeaders;
+import io.github.reqhelme.client.http.RetryAfter;
 import io.github.reqhelme.client.resilience.CircuitBreaker;
 import io.github.reqhelme.client.resilience.CircuitBreakerOpenException;
 import io.github.reqhelme.client.resilience.RateLimitedException;
@@ -25,9 +26,6 @@ import io.github.reqhelme.core.exception.TransportException;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
@@ -227,22 +225,7 @@ final class Attempts {
     }
 
     static Duration parseRetryAfter(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        String trimmed = value.trim();
-        try {
-            long seconds = Long.parseLong(trimmed);
-            return seconds < 0 ? null : Duration.ofSeconds(seconds);
-        } catch (NumberFormatException notSeconds) {
-            try {
-                ZonedDateTime at = ZonedDateTime.parse(trimmed, DateTimeFormatter.RFC_1123_DATE_TIME);
-                Duration until = Duration.between(ZonedDateTime.now(at.getZone()), at);
-                return until.isNegative() ? Duration.ZERO : until;
-            } catch (DateTimeParseException notDate) {
-                return null;
-            }
-        }
+        return RetryAfter.parse(value);
     }
 
     private static boolean fits(ExecutionContext context, Duration delay) {

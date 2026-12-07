@@ -113,7 +113,7 @@ public final class Sequence<T> {
         try {
             executor.execute(() -> {
                 try {
-                    future.complete(scope.bind(() -> runSteps(scope)));
+                    future.complete(scope.within(() -> runSteps(scope)));
                 } catch (Throwable t) {
                     future.completeExceptionally(t);
                 } finally {
@@ -135,7 +135,7 @@ public final class Sequence<T> {
     private T run(Duration timeout) {
         RequestScope scope = RequestScope.open(timeout, Orchestration.NO_HEADERS, Orchestration.NO_ATTRIBUTES);
         try {
-            return scope.bind(() -> runSteps(scope));
+            return scope.within(() -> runSteps(scope));
         } finally {
             scope.close();
         }

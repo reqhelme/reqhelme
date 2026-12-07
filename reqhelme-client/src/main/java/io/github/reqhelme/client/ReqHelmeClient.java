@@ -393,6 +393,14 @@ public interface ReqHelmeClient extends AutoCloseable {
         S idempotent();
 
         /**
+         * Sends {@code Idempotency-Key: key} and treats the request as replay-safe. The same key is
+         * sent on every retry. Use a key you can store or derive again (for example from an order
+         * id) so the operation can be reconciled or resumed later; servers only deduplicate if they
+         * support the header.
+         */
+        S idempotencyKey(String key);
+
+        /**
          * Reserves part of the total deadline for fallbacks: the request itself gets
          * {@code timeout - budget}, and a fallback can use the rest. The total deadline never grows.
          */

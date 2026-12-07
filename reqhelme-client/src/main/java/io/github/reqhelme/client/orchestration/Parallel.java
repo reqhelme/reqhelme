@@ -192,7 +192,7 @@ public final class Parallel {
                     return;
                 }
                 slot.start();
-                Object value = group.bind(slot.step::call);
+                Object value = group.within(slot.step::call);
                 if (group.isCancelled()) {
                     // finished after the group stopped: the deadline or fail-fast decision wins
                     slot.finish(ParallelResult.StepStatus.CANCELLED, null, group.failure());
