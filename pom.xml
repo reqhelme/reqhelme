@@ -7,7 +7,7 @@
 
     <groupId>io.github.reqhelme</groupId>
     <artifactId>reqhelme-parent</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>1.1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
     <name>ReqHelme Parent</name>
@@ -80,7 +80,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
-        <!-- Versions aligned with Spring Boot 4.2.0 dependency management (verified 2026-12-07). -->
+        <!-- ReqHelme 1.1.x targets Spring Boot 4.2; versions aligned with Spring Boot 4.2.0 dependency management. -->
         <spring-boot.version>4.2.0</spring-boot.version>
         <jackson-bom.version>3.1.8</jackson-bom.version>
         <micrometer.version>1.18.0</micrometer.version>

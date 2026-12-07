@@ -1,9 +1,11 @@
 # Changelog
 
-All notable changes are listed here. The project follows [Semantic Versioning](https://semver.org/);
-until 1.0.0 the public API may change between minor versions.
+All notable changes are listed here. The project follows [Semantic Versioning](https://semver.org/).
+Each minor version targets one Spring Boot line (1.0.x: Spring Boot 4.1, 1.1.x: Spring Boot 4.2).
 
-## [Unreleased]
+## [Unreleased] - 1.1.0
+
+Targets Spring Boot 4.2.
 
 ### Added
 

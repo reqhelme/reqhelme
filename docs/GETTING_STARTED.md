@@ -8,7 +8,7 @@ streaming and readable diagnostics.
 This guide gets you from zero to working requests in a few minutes. For every option, default and
 extension point see the [complete reference](COMPLETE_REFERENCE.md).
 
-> **Status:** `0.1.0-SNAPSHOT`, not yet on Maven Central. Build it locally with `./mvnw install`
+> **Status:** `1.1.0-SNAPSHOT`, not yet on Maven Central. Build it locally with `./mvnw install`
 > until the first release. AI integration is not part of this version.
 
 ## Contents
@@ -57,7 +57,7 @@ Add the starter. It brings the client, JSON support (Jackson 3), metrics and aut
         <dependency>
             <groupId>io.github.reqhelme</groupId>
             <artifactId>reqhelme-bom</artifactId>
-            <version>0.1.0-SNAPSHOT</version>
+            <version>1.1.0-SNAPSHOT</version>
             <type>pom</type>
             <scope>import</scope>
         </dependency>
@@ -76,7 +76,7 @@ Add the starter. It brings the client, JSON support (Jackson 3), metrics and aut
 
 ```kotlin
 dependencies {
-    implementation(platform("io.github.reqhelme:reqhelme-bom:0.1.0-SNAPSHOT"))
+    implementation(platform("io.github.reqhelme:reqhelme-bom:1.1.0-SNAPSHOT"))
     implementation("io.github.reqhelme:reqhelme-spring-boot-starter")
 }
 ```

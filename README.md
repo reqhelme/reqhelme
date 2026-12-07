@@ -39,8 +39,8 @@ Customer customer = client.get()
 ```
 
 > [!NOTE]
-> ReqHelme is under active development and has not been released to Maven Central yet. Until the
-> first release, [build it from source](#building-from-source). The API may change before 1.0.
+> ReqHelme follows [Semantic Versioning](https://semver.org/). Each minor version targets one
+> Spring Boot line; see [Compatibility](#compatibility).
 
 ## Why ReqHelme
 
@@ -57,6 +57,16 @@ Customer customer = client.get()
 - Java 21 or newer (tested on 21 and 25)
 - Spring Boot 4.2 for the Spring integration (optional: the client works in any Java application)
 
+## Compatibility
+
+| ReqHelme | Java | Spring Boot | Spring Framework | Jackson |
+|---|---|---|---|---|
+| 1.1.x | 21+ | 4.2.x | 7.1.x | 3.x |
+| 1.0.x | 21+ | 4.1.x | 7.0.x | 3.x |
+
+The client, Jackson, Micrometer, OkHttp, Resilience4j and test modules do not depend on Spring and
+work in any Java 21+ application.
+
 ## Installation
 
 ReqHelme is published as a set of modules under the group id `io.github.reqhelme`. Import the BOM
@@ -70,7 +80,7 @@ once and add modules without versions.
         <dependency>
             <groupId>io.github.reqhelme</groupId>
             <artifactId>reqhelme-bom</artifactId>
-            <version>0.1.0-SNAPSHOT</version>
+            <version>1.1.0-SNAPSHOT</version>
             <type>pom</type>
             <scope>import</scope>
         </dependency>
@@ -89,7 +99,7 @@ Gradle (Kotlin DSL):
 
 ```kotlin
 dependencies {
-    implementation(platform("io.github.reqhelme:reqhelme-bom:0.1.0-SNAPSHOT"))
+    implementation(platform("io.github.reqhelme:reqhelme-bom:1.1.0-SNAPSHOT"))
     implementation("io.github.reqhelme:reqhelme-spring-boot-starter")
 }
 ```
