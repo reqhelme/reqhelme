@@ -32,6 +32,10 @@ final class BreakerRegistry {
         this.clientBreaker = new CircuitBreaker(this.clientName, policy, clock);
     }
 
+    CircuitBreakerPolicy policy() {
+        return policy;
+    }
+
     CircuitBreaker forUri(URI uri) {
         if (policy.scope() == CircuitBreakerPolicy.Scope.CLIENT || uri.getHost() == null) {
             return clientBreaker;

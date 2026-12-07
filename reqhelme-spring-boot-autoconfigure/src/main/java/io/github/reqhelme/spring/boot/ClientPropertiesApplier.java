@@ -15,6 +15,7 @@ import io.github.reqhelme.client.resilience.CircuitBreakerPolicy;
 import io.github.reqhelme.client.resilience.HedgePolicy;
 import io.github.reqhelme.client.resilience.RateLimitPolicy;
 import io.github.reqhelme.client.resilience.RetryPolicy;
+import io.github.reqhelme.client.resilience.RuntimePolicies;
 import io.github.reqhelme.client.transport.HttpTransport;
 import io.github.reqhelme.client.transport.ProxySettings;
 import io.github.reqhelme.core.exception.ReqHelmeConfigurationException;
@@ -112,6 +113,10 @@ final class ClientPropertiesApplier {
         }
         if (properties.getTransport() != null) {
             b = b.transport(bean(properties.getTransport(), HttpTransport.class, path + ".transport"));
+        }
+        if (properties.getRuntimePolicies() != null) {
+            b = b.runtimePolicies(bean(properties.getRuntimePolicies(), RuntimePolicies.class,
+                    path + ".runtime-policies"));
         }
         if (properties.getHeaderProviders() != null) {
             for (String name : properties.getHeaderProviders()) {

@@ -30,6 +30,8 @@ until 1.0.0 the public API may change between minor versions.
 - `Sequence.executeAsync` with context propagators.
 - Shared token caches: `Auth.sharedTokens` with a `SharedTokenStore` (and `SpringCacheTokenStore`,
   `auth.oauth2.shared-cache`) lets application instances reuse one access token.
+- `RuntimePolicies`: change timeout, retry, circuit breaker, rate limit and concurrency limit of
+  running clients with validated, atomic updates and change listeners.
 
 ### Changed
 

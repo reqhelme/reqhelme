@@ -141,6 +141,9 @@ public class ReqHelmeProperties {
          */
         private String transport;
 
+        /** Name of a {@code RuntimePolicies} bean whose overrides the client follows while running. */
+        private String runtimePolicies;
+
         /** Names of {@code HeaderProvider} beans applied to every request of the client. */
         private List<String> headerProviders;
 
@@ -342,6 +345,14 @@ public class ReqHelmeProperties {
 
         public void setTransport(String transport) {
             this.transport = transport;
+        }
+
+        public String getRuntimePolicies() {
+            return runtimePolicies;
+        }
+
+        public void setRuntimePolicies(String runtimePolicies) {
+            this.runtimePolicies = runtimePolicies;
         }
 
         public List<String> getHeaderProviders() {

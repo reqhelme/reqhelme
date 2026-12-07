@@ -924,6 +924,39 @@ ReqHelmeClient client = ReqHelmeClient.builder()
 - The bulkhead permit is released when response headers arrive.
 - Use either these or the native breaker and rate limiter for the same concern, not both.
 
+### Changing policies at runtime
+
+`RuntimePolicies` lets you change a running client's timeout, retry, circuit breaker, rate limit and
+concurrency limit, for example from a configuration service, an admin endpoint or a feature flag,
+without rebuilding the client:
+
+```java
+RuntimePolicies policies = RuntimePolicies.create();
+ReqHelmeClient client = ReqHelmeClient.builder().baseUrl(url).runtimePolicies(policies).build();
+
+policies.update(p -> p
+        .timeout(Duration.ofSeconds(2))
+        .retry(RetryPolicy.defaults().maxAttempts(2))       // RetryPolicy.NONE turns retries off
+        .rateLimit(RateLimitPolicy.of(20, Duration.ofSeconds(1)))
+        .maxConcurrentRequests(20));
+policies.update(p -> p.noCircuitBreaker());
+policies.reset();                                          // back to the client's own settings
+
+policies.addListener((previous, current) -> audit.log("policies v" + current.version(), current));
+```
+
+- An update is validated completely and published as one immutable snapshot; a request never sees
+  half of an update, and an invalid update publishes nothing.
+- A request reads the timeout when it starts and the retry, breaker and rate limit when it is sent.
+  Settings on a single request (`.timeout(...)`, `.retry(...)`) still take precedence.
+- A new circuit breaker or rate limit starts with fresh state. A lower concurrency limit lets running
+  requests finish; a higher one admits waiting requests right away. With adaptive concurrency, the
+  controller continues from the new limit. Resource groups keep their own limits.
+- One `RuntimePolicies` can drive several clients; each keeps its own breaker and limiter state.
+- Listeners receive the previous and the new snapshot of every change, for audit logs and metrics.
+- With Spring, declare a `RuntimePolicies` bean and reference it per client:
+  `reqhelme.clients.<name>.runtime-policies: paymentPolicies`.
+
 ---
 
 ## Authentication
@@ -1719,6 +1752,7 @@ startup; changing them requires a restart.
 | `headers.<name>` | String | none | Credential headers (`Authorization`, `Cookie`, `Proxy-Authorization`) only per client |
 | `json-mapper` | bean name | application `JsonMapper` | |
 | `executor` | bean name | virtual threads | |
+| `runtime-policies` | bean name | none | A `RuntimePolicies` bean the client follows while running |
 | `transport` | bean name | built-in JDK transport | An `HttpTransport` bean, e.g. `MockHttp` in tests or `OkHttpTransport` |
 | `extends` | client name | none | Named clients only: start from another `reqhelme.clients` entry |
 | `header-providers` | list of bean names | none | `HeaderProvider` beans |

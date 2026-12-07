@@ -70,5 +70,6 @@ record ClientConfig(
         OriginLimits originLimits,
         LifecycleListener listener,
         MonotonicClock clock,
+        RuntimePolicyState runtime,
         DefaultClientBuilder source) {
 }

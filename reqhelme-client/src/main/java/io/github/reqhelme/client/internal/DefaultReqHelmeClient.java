@@ -78,5 +78,8 @@ final class DefaultReqHelmeClient implements ReqHelmeClient {
             group.release().run();
         }
         config.releaseTransport().run();
+        if (config.runtime() != null) {
+            config.runtime().close();
+        }
     }
 }
