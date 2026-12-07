@@ -118,6 +118,9 @@ Requires JDK 25.
 ./mvnw verify
 ```
 
+Ordinary builds need no signing key or credentials. Releases are made locally by the maintainer;
+see [docs/RELEASING.md](docs/RELEASING.md).
+
 ## Documentation
 
 - [Getting started](docs/GETTING_STARTED.md) and the [complete reference](docs/COMPLETE_REFERENCE.md)
@@ -127,6 +130,7 @@ Requires JDK 25.
 - [RestClient parity](docs/spec/restclient-parity.md)
 - [Roadmap](docs/roadmap.md), [progress](docs/progress.md), [open questions](docs/open-questions.md)
 - [Test matrix](docs/testing/test-matrix.md)
+- [Releasing](docs/RELEASING.md)
 
 ## Dashboard access
 

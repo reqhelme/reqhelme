@@ -21,6 +21,6 @@ security review, and a report in `progress.md`.
 | 12 | Remote operations and idempotency | written: idempotency keys, RemoteOperation polling, Reconciliation (ADR-0016) |
 | 13 | Streaming and advanced routing | written: SSE/NDJSON, LoadBalancer, hedging, shadow, adaptive concurrency, priority, per-origin limits (ADR-0017); transport spike tooling written (OkHttp transport, JMH + spike runner); measurements pending owner runs |
 | 14–15 | AI foundation and expansion | needs owner confirmation |
-| 16 | Hardening, release, adoption: security/performance verification, `examples/` consumer and downstream apps with end-to-end, scenario and load tests (TEST_PROMPT.md), DX review, Central dry run, approval before publishing; then read `DEPLOYMENT_PROMPT.md` and `DOCUMENTATION_PROMPT.md` | release infrastructure prepared (no publishing); examples/ environment written, not yet run |
+| 16 | Hardening, release, adoption: security/performance verification, `examples/` consumer and downstream apps with end-to-end, scenario and load tests (TEST_PROMPT.md), DX review, Central dry run, approval before publishing; then read `DEPLOYMENT_PROMPT.md` and `DOCUMENTATION_PROMPT.md` | local release infrastructure written (profiles, checks, IntelliJ run configurations, docs/RELEASING.md); dry run pending; nothing published; examples/ environment written, not yet run |
 
 Before 1.0 the owner will decide which phases are required for 1.0 and which come after.

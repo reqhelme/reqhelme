@@ -14,6 +14,22 @@ updated while a fix is prepared. Credit is given in the release notes unless you
 
 ReqHelme is pre-1.0. Only the latest development version receives fixes.
 
+## Verifying release artifacts
+
+Every artifact on Maven Central is signed with the ReqHelme release key:
+
+```text
+Kamil Abiyev (ReqHelme Release Signing)
+Fingerprint: ED9B D9B1 E902 160E C9D7  9C03 2270 C407 4252 7F6F
+```
+
+```bash
+gpg --keyserver keyserver.ubuntu.com --recv-keys ED9BD9B1E902160EC9D79C032270C40742527F6F
+gpg --verify reqhelme-client-<version>.jar.asc reqhelme-client-<version>.jar
+```
+
+A key change is announced here.
+
 ## Security defaults
 
 TLS certificate and hostname verification are on by default, redirects are not followed by

@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd"
+         child.project.url.inherit.append.path="false">
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>io.github.reqhelme</groupId>
@@ -10,7 +11,10 @@
     <packaging>pom</packaging>
 
     <name>ReqHelme Parent</name>
-    <description>Master every request. Simple by default. Powerful when needed.</description>
+    <description>
+        Parent POM of ReqHelme, an HTTP integration library for Java and Spring Boot: shared build
+        configuration, dependency management and release profiles.
+    </description>
     <url>https://github.com/reqhelme/reqhelme</url>
     <inceptionYear>2026</inceptionYear>
 
@@ -31,15 +35,23 @@
         <developer>
             <id>abiyevkamil</id>
             <name>Kamil Abiyev</name>
-            <url>https://github.com/AbiyevKamil</url>
+            <email>abiyevkamil.dev@gmail.com</email>
+            <url>https://github.com/abiyevkamil</url>
+            <organization>ReqHelme</organization>
+            <organizationUrl>https://github.com/reqhelme</organizationUrl>
+            <roles>
+                <role>maintainer</role>
+            </roles>
         </developer>
     </developers>
 
-    <scm>
+    <scm child.scm.connection.inherit.append.path="false"
+         child.scm.developerConnection.inherit.append.path="false"
+         child.scm.url.inherit.append.path="false">
         <url>https://github.com/reqhelme/reqhelme</url>
         <connection>scm:git:https://github.com/reqhelme/reqhelme.git</connection>
         <developerConnection>scm:git:ssh://git@github.com/reqhelme/reqhelme.git</developerConnection>
-        <tag>HEAD</tag>
+        <tag>v${project.version}</tag>
     </scm>
 
     <issueManagement>
@@ -84,6 +96,13 @@
         <maven-gpg-plugin.version>3.2.8</maven-gpg-plugin.version>
         <cyclonedx-maven-plugin.version>2.9.3</cyclonedx-maven-plugin.version>
         <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
+        <versions-maven-plugin.version>2.18.0</versions-maven-plugin.version>
+
+        <!-- Switched by the release, release-dry-run and snapshot profiles; ordinary builds skip both checks. -->
+        <reqhelme.release.skipChecks>true</reqhelme.release.skipChecks>
+        <reqhelme.snapshot.skipChecks>true</reqhelme.snapshot.skipChecks>
+        <reqhelme.central.skipUpload>false</reqhelme.central.skipUpload>
+        <reqhelme.central.snapshotsUrl>https://central.sonatype.com/repository/maven-snapshots/</reqhelme.central.snapshotsUrl>
     </properties>
 
     <dependencyManagement>
@@ -173,6 +192,101 @@
                     <artifactId>maven-jar-plugin</artifactId>
                     <version>${maven-jar-plugin.version}</version>
                 </plugin>
+                <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>versions-maven-plugin</artifactId>
+                    <version>${versions-maven-plugin.version}</version>
+                    <configuration>
+                        <generateBackupPoms>false</generateBackupPoms>
+                        <processAllModules>true</processAllModules>
+                    </configuration>
+                </plugin>
+
+                <!-- Publishing plugins. Configured once here; the profiles below only switch them on. -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-source-plugin</artifactId>
+                    <version>${maven-source-plugin.version}</version>
+                    <executions>
+                        <execution>
+                            <id>attach-sources</id>
+                            <goals>
+                                <goal>jar-no-fork</goal>
+                            </goals>
+                        </execution>
+                    </executions>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-javadoc-plugin</artifactId>
+                    <version>${maven-javadoc-plugin.version}</version>
+                    <configuration>
+                        <doclint>all,-missing</doclint>
+                        <excludePackageNames>*.internal:*.internal.*</excludePackageNames>
+                    </configuration>
+                    <executions>
+                        <execution>
+                            <id>attach-javadocs</id>
+                            <goals>
+                                <goal>jar</goal>
+                            </goals>
+                        </execution>
+                    </executions>
+                </plugin>
+                <plugin>
+                    <groupId>org.cyclonedx</groupId>
+                    <artifactId>cyclonedx-maven-plugin</artifactId>
+                    <version>${cyclonedx-maven-plugin.version}</version>
+                    <executions>
+                        <execution>
+                            <id>sbom</id>
+                            <phase>package</phase>
+                            <goals>
+                                <goal>makeBom</goal>
+                            </goals>
+                        </execution>
+                    </executions>
+                </plugin>
+                <!--
+                    Signs through the local gpg executable and gpg-agent, so the passphrase is entered in
+                    pinentry and never passes through Maven. The key is the gpg default key unless the
+                    gpg.keyname property selects one in the maintainer's own settings.xml.
+                -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-gpg-plugin</artifactId>
+                    <version>${maven-gpg-plugin.version}</version>
+                    <executions>
+                        <execution>
+                            <id>sign-artifacts</id>
+                            <phase>verify</phase>
+                            <goals>
+                                <goal>sign</goal>
+                            </goals>
+                            <configuration>
+                                <bestPractices>true</bestPractices>
+                            </configuration>
+                        </execution>
+                    </executions>
+                </plugin>
+                <!--
+                    Credentials come from the settings.xml server "central". autoPublish is off: an uploaded
+                    deployment is validated and then waits in the Central Portal for a manual Publish.
+                -->
+                <plugin>
+                    <groupId>org.sonatype.central</groupId>
+                    <artifactId>central-publishing-maven-plugin</artifactId>
+                    <version>${central-publishing-maven-plugin.version}</version>
+                    <extensions>true</extensions>
+                    <configuration>
+                        <publishingServerId>central</publishingServerId>
+                        <deploymentName>ReqHelme ${project.version}</deploymentName>
+                        <autoPublish>false</autoPublish>
+                        <waitUntil>validated</waitUntil>
+                        <skipUpload>${reqhelme.central.skipUpload}</skipUpload>
+                        <centralSnapshotsUrl>${reqhelme.central.snapshotsUrl}</centralSnapshotsUrl>
+                    </configuration>
+                </plugin>
             </plugins>
         </pluginManagement>
         <plugins>
@@ -209,6 +323,56 @@
                             </rules>
                         </configuration>
                     </execution>
+                    <execution>
+                        <id>release-checks</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <skip>${reqhelme.release.skipChecks}</skip>
+                            <rules>
+                                <requireReleaseVersion>
+                                    <message>A release cannot have a SNAPSHOT version. Set the release version first (docs/RELEASING.md).</message>
+                                </requireReleaseVersion>
+                                <requireReleaseDeps>
+                                    <message>A release cannot depend on SNAPSHOT artifacts.</message>
+                                </requireReleaseDeps>
+                                <reactorModuleConvergence>
+                                    <message>All ReqHelme modules must share one version.</message>
+                                </reactorModuleConvergence>
+                                <requireProperty>
+                                    <property>project.description</property>
+                                    <message>Every published module needs a description.</message>
+                                </requireProperty>
+                                <requireProperty>
+                                    <property>project.url</property>
+                                    <message>Project URL is required by Maven Central.</message>
+                                </requireProperty>
+                                <requireProperty>
+                                    <property>project.scm.connection</property>
+                                    <message>SCM connection is required by Maven Central.</message>
+                                </requireProperty>
+                                <requireProperty>
+                                    <property>project.scm.url</property>
+                                    <message>SCM URL is required by Maven Central.</message>
+                                </requireProperty>
+                            </rules>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>snapshot-checks</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <skip>${reqhelme.snapshot.skipChecks}</skip>
+                            <rules>
+                                <requireSnapshotVersion>
+                                    <message>The snapshot profile only deploys SNAPSHOT versions; releases use -Prelease.</message>
+                                </requireSnapshotVersion>
+                            </rules>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
         </plugins>
@@ -223,85 +387,93 @@
             </modules>
         </profile>
         <!--
-            Maven Central (Sonatype Central Portal). Activate with -Prelease.
-            Credentials come from settings.xml server "central" and the GPG agent / MAVEN_GPG_PASSPHRASE;
-            nothing secret lives in this repository. autoPublish is off: a deployment is uploaded and
-            validated but stays unpublished until it is released manually in the Central Portal.
+            Publishing to Maven Central through the Sonatype Central Portal (docs/RELEASING.md).
+            release: checks, signs and uploads; the deployment then waits for a manual Publish in the Portal.
+            release-dry-run: the same build and signed bundle, without uploading.
+            snapshot: uploads a SNAPSHOT version to the Central Portal snapshot repository.
         -->
         <profile>
             <id>release</id>
+            <properties>
+                <reqhelme.release.skipChecks>false</reqhelme.release.skipChecks>
+            </properties>
             <build>
                 <plugins>
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-source-plugin</artifactId>
-                        <version>${maven-source-plugin.version}</version>
-                        <executions>
-                            <execution>
-                                <id>attach-sources</id>
-                                <goals>
-                                    <goal>jar-no-fork</goal>
-                                </goals>
-                            </execution>
-                        </executions>
                     </plugin>
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-javadoc-plugin</artifactId>
-                        <version>${maven-javadoc-plugin.version}</version>
-                        <configuration>
-                            <doclint>all,-missing</doclint>
-                            <excludePackageNames>*.internal:*.internal.*</excludePackageNames>
-                        </configuration>
-                        <executions>
-                            <execution>
-                                <id>attach-javadocs</id>
-                                <goals>
-                                    <goal>jar</goal>
-                                </goals>
-                            </execution>
-                        </executions>
                     </plugin>
                     <plugin>
                         <groupId>org.cyclonedx</groupId>
                         <artifactId>cyclonedx-maven-plugin</artifactId>
-                        <version>${cyclonedx-maven-plugin.version}</version>
-                        <executions>
-                            <execution>
-                                <phase>package</phase>
-                                <goals>
-                                    <goal>makeBom</goal>
-                                </goals>
-                            </execution>
-                        </executions>
                     </plugin>
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-gpg-plugin</artifactId>
-                        <version>${maven-gpg-plugin.version}</version>
-                        <executions>
-                            <execution>
-                                <id>sign-artifacts</id>
-                                <phase>verify</phase>
-                                <goals>
-                                    <goal>sign</goal>
-                                </goals>
-                                <configuration>
-                                    <bestPractices>true</bestPractices>
-                                </configuration>
-                            </execution>
-                        </executions>
                     </plugin>
                     <plugin>
                         <groupId>org.sonatype.central</groupId>
                         <artifactId>central-publishing-maven-plugin</artifactId>
-                        <version>${central-publishing-maven-plugin.version}</version>
                         <extensions>true</extensions>
-                        <configuration>
-                            <publishingServerId>central</publishingServerId>
-                            <autoPublish>false</autoPublish>
-                            <waitUntil>validated</waitUntil>
-                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
+            <id>release-dry-run</id>
+            <properties>
+                <reqhelme.release.skipChecks>false</reqhelme.release.skipChecks>
+                <reqhelme.central.skipUpload>true</reqhelme.central.skipUpload>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-source-plugin</artifactId>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-javadoc-plugin</artifactId>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.cyclonedx</groupId>
+                        <artifactId>cyclonedx-maven-plugin</artifactId>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-gpg-plugin</artifactId>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.sonatype.central</groupId>
+                        <artifactId>central-publishing-maven-plugin</artifactId>
+                        <extensions>true</extensions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
+            <id>snapshot</id>
+            <properties>
+                <reqhelme.snapshot.skipChecks>false</reqhelme.snapshot.skipChecks>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-source-plugin</artifactId>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-javadoc-plugin</artifactId>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.sonatype.central</groupId>
+                        <artifactId>central-publishing-maven-plugin</artifactId>
+                        <extensions>true</extensions>
                     </plugin>
                 </plugins>
             </build>

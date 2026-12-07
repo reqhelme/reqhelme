@@ -11,3 +11,12 @@ CLAUDE.md
 # Local only, not part of the repository
 examples/
 reqhelme-benchmarks/
+
+# Never commit publishing credentials or signing material
+settings.xml
+settings-security.xml
+*.gpg
+*.key
+*.p12
+*.pfx
+.env

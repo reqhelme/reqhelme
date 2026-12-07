@@ -17,6 +17,10 @@ until 1.0.0 the public API may change between minor versions.
 - Request summaries, logging formats with mandatory redaction, Micrometer timers.
 - Jackson 3 converter and Spring Boot 4 auto-configuration and starter.
 
+- Release infrastructure for Maven Central: `release`, `release-dry-run` and `snapshot` profiles,
+  release checks, IntelliJ run configurations and `docs/RELEASING.md`. Nothing is published yet.
+
 ### Changed
 
+- Publishing is done locally by the maintainer; the GitHub Actions release workflow was removed.
 - Maven group id and Java root package are `io.github.reqhelme`.

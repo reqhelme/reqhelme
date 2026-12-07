@@ -1,5 +1,23 @@
 # Progress
 
+## 2026-12-07 — Batch 16: release infrastructure (DEPLOYMENT_PROMPT)
+
+```text
+Phase / status: written, not yet built. Nothing uploaded or published.
+Covered: POM metadata (developer email/org, SCM tag v${project.version}, no artifactId suffix on
+         inherited URLs); publishing plugins configured once in pluginManagement; profiles release,
+         release-dry-run (skipUpload) and snapshot (parent and standalone BOM); enforcer release
+         checks (no SNAPSHOT, no SNAPSHOT deps, one reactor version, metadata present) and snapshot
+         check; versions-maven-plugin for versions:set; gpg key chosen by gpg.keyname in the
+         maintainer's settings.xml; benchmarks skipPublishing; .run/ IntelliJ configurations;
+         GitHub release workflow removed; docs/RELEASING.md; ADR-0010, SECURITY, CHANGELOG,
+         CONTRIBUTING, README updated.
+Not covered: owner run of Validate Release (needs a non-SNAPSHOT version), bundle inspection,
+         signature check, Portal validation; japicmp (needs a first release); failsafe (no
+         separate integration-test suite exists).
+Next: owner build, then a dry run on a temporary release version.
+```
+
 ## 2026-12-07 — Batch 15: documentation
 
 ```text

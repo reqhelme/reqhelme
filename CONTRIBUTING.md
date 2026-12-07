@@ -20,6 +20,23 @@ To sign off earlier commits: `git rebase --signoff origin/master` and force-push
 The DCO does not transfer copyright. You keep the copyright to your contribution and license it
 under the Apache License 2.0.
 
+## Branches and commit messages
+
+Branch from `master` with a lowercase kebab-case name that says what kind of change it is:
+`feature/token-refresh`, `fix/deadline-propagation`, `docs/complete-reference`,
+`refactor/…`, `perf/…`, `test/…`, `chore/…`. Release and hotfix branches are maintainer-only.
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) where practical:
+
+```text
+feat(client): add reusable request templates
+fix(core): preserve parent deadlines
+docs(client): document custom serializers
+```
+
+Contributors never need a Maven Central account, signing key or credentials: `./mvnw verify` is all
+a pull request requires. The release process is in [docs/RELEASING.md](docs/RELEASING.md).
+
 ## Before opening a pull request
 
 - **Build and tests pass:** `./mvnw verify` with JDK 25.
