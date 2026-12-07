@@ -129,6 +129,24 @@ public class ReqHelmeProperties {
         /** Name of an {@code Executor} bean for async requests. */
         private String executor;
 
+        /**
+         * Name of another entry in {@code reqhelme.clients} whose settings this client starts from
+         * (named clients only). Its own settings then override or add to them.
+         */
+        private String extendsClient;
+
+        /** Names of {@code HeaderProvider} beans applied to every request of the client. */
+        private List<String> headerProviders;
+
+        /** Names of {@code ClientInterceptor} beans, in order. */
+        private List<String> interceptors;
+
+        /** Names of {@code RequestObserver} beans. */
+        private List<String> observers;
+
+        /** Name of an {@code ExceptionHandlers} bean registered for this client. */
+        private String exceptionHandlers;
+
         private Ssl ssl = new Ssl();
 
         private Proxy proxy = new Proxy();
@@ -302,6 +320,46 @@ public class ReqHelmeProperties {
 
         public void setExecutor(String executor) {
             this.executor = executor;
+        }
+
+        public String getExtends() {
+            return extendsClient;
+        }
+
+        public void setExtends(String extendsClient) {
+            this.extendsClient = extendsClient;
+        }
+
+        public List<String> getHeaderProviders() {
+            return headerProviders;
+        }
+
+        public void setHeaderProviders(List<String> headerProviders) {
+            this.headerProviders = headerProviders;
+        }
+
+        public List<String> getInterceptors() {
+            return interceptors;
+        }
+
+        public void setInterceptors(List<String> interceptors) {
+            this.interceptors = interceptors;
+        }
+
+        public List<String> getObservers() {
+            return observers;
+        }
+
+        public void setObservers(List<String> observers) {
+            this.observers = observers;
+        }
+
+        public String getExceptionHandlers() {
+            return exceptionHandlers;
+        }
+
+        public void setExceptionHandlers(String exceptionHandlers) {
+            this.exceptionHandlers = exceptionHandlers;
         }
 
         public Ssl getSsl() {

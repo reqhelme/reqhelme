@@ -7,6 +7,8 @@ import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.ssl.SslBundles;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.UnaryOperator;
@@ -26,6 +28,8 @@ import java.util.function.UnaryOperator;
  * Each customizer runs at most once per builder.
  */
 public final class ReqHelmeBuilderFactory {
+
+    private static final String CLIENTS_PREFIX = "reqhelme.clients.";
 
     private final ReqHelmeProperties properties;
     private final ClientPropertiesApplier applier;
@@ -58,13 +62,15 @@ public final class ReqHelmeBuilderFactory {
     /** Builder for a named client; the name need not exist in {@code reqhelme.clients}. */
     public ReqHelmeClient.Builder named(String name) {
         Objects.requireNonNull(name, "name");
-        ReqHelmeProperties.Client client = properties.getClients().get(name);
         ReqHelmeClient.Builder builder = general().name(name);
-        if (client != null) {
-            builder = applier.apply(builder, client, properties.getDefaults(), "reqhelme.clients." + name, true);
+        String baseUrl = properties.getDefaults().getBaseUrl();
+        for (String clientName : inheritanceChain(name)) {
+            ReqHelmeProperties.Client client = properties.getClients().get(clientName);
+            builder = applier.apply(builder, client, properties.getDefaults(), CLIENTS_PREFIX + clientName, true);
+            if (client.getBaseUrl() != null) {
+                baseUrl = client.getBaseUrl();
+            }
         }
-        String baseUrl = client != null && client.getBaseUrl() != null
-                ? client.getBaseUrl() : properties.getDefaults().getBaseUrl();
         ReqHelmeClientCustomizer.ClientTarget target = new ReqHelmeClientCustomizer.ClientTarget(name, baseUrl);
         for (ReqHelmeClientCustomizer customizer : customizers) {
             boolean global = customizer.appliesTo(ReqHelmeClientCustomizer.ClientTarget.GENERAL);
@@ -73,6 +79,26 @@ public final class ReqHelmeBuilderFactory {
             }
         }
         return builder;
+    }
+
+    /** The client and the clients it extends, most general first; empty if the name is not configured. */
+    private List<String> inheritanceChain(String name) {
+        List<String> chain = new ArrayList<>();
+        String current = name;
+        while (current != null && properties.getClients().containsKey(current)) {
+            if (chain.contains(current)) {
+                throw new ReqHelmeConfigurationException(CLIENTS_PREFIX + name + ".extends forms a cycle: " + chain);
+            }
+            chain.add(current);
+            String parent = properties.getClients().get(current).getExtends();
+            if (parent != null && !properties.getClients().containsKey(parent)) {
+                throw new ReqHelmeConfigurationException(CLIENTS_PREFIX + current + ".extends refers to '" + parent
+                        + "', which is not configured under " + CLIENTS_PREFIX.substring(0, CLIENTS_PREFIX.length() - 1));
+            }
+            current = parent;
+        }
+        Collections.reverse(chain);
+        return chain;
     }
 
     private ReqHelmeClient.Builder base() {

@@ -4,6 +4,7 @@ import io.github.reqhelme.client.context.ContextPropagator;
 import io.github.reqhelme.client.convert.MultipartData;
 import io.github.reqhelme.client.error.HttpClientErrorException;
 import io.github.reqhelme.client.http.MediaType;
+import io.github.reqhelme.client.interceptor.HeaderProvider;
 import io.github.reqhelme.core.ConcurrencyLimiter;
 import io.github.reqhelme.core.RemoteOutcome;
 import io.github.reqhelme.core.exception.AdmissionRejectedException;
@@ -184,6 +185,34 @@ class WorkloadAndContextTest {
         try (ReqHelmeClient client = ReqHelmeClient.builder().baseUrl(server.baseUrl())
                 .apiVersionInserter(ApiVersionInserter.pathSegment(0)).defaultApiVersion("v2").build()) {
             assertThat(client.get().uri("/customers").retrieve().body(String.class)).isEqualTo("v2");
+        }
+    }
+
+    @Test
+    void headerProvidersReadContextOnlyForMatchingHosts() throws Exception {
+        HeaderProvider tenant = (destination, headers) -> headers.accept("X-Tenant", TENANT.get());
+        try (ReqHelmeClient matching = ReqHelmeClient.builder().baseUrl(server.baseUrl())
+                .contextPropagator(ContextPropagator.threadLocal(TENANT))
+                .headerProvider(tenant, "127.0.0.1")
+                .build();
+             ReqHelmeClient elsewhere = ReqHelmeClient.builder().baseUrl(server.baseUrl())
+                     .headerProvider(tenant, "*.example.com")
+                     .build()) {
+            TENANT.set("acme");
+            assertThat(matching.get().uri("/echo-tenant").retrieve().body(String.class)).isEqualTo("acme");
+            assertThat(matching.get().uri("/echo-tenant").retrieve().bodyAsync(String.class).get(5, TimeUnit.SECONDS))
+                    .isEqualTo("acme");
+            assertThat(elsewhere.get().uri("/echo-tenant").retrieve().body(String.class)).isEqualTo("none");
+        }
+    }
+
+    @Test
+    void headerProvidersCannotSetCredentials() {
+        try (ReqHelmeClient client = ReqHelmeClient.builder().baseUrl(server.baseUrl())
+                .headerProvider((destination, headers) -> headers.accept("Authorization", "Bearer leaked"))
+                .build()) {
+            assertThatThrownBy(() -> client.get().uri("/ok").retrieve().body(String.class))
+                    .hasStackTraceContaining("credential header");
         }
     }
 }

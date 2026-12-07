@@ -4,10 +4,14 @@ import io.github.reqhelme.client.RedirectPolicy;
 import io.github.reqhelme.client.ReqHelmeClient;
 import io.github.reqhelme.client.auth.AuthProvider;
 import io.github.reqhelme.client.auth.OAuth2ClientCredentials;
+import io.github.reqhelme.client.error.ExceptionHandlers;
 import io.github.reqhelme.client.http.HttpHeaders;
+import io.github.reqhelme.client.interceptor.ClientInterceptor;
+import io.github.reqhelme.client.interceptor.HeaderProvider;
 import io.github.reqhelme.client.observe.LoggingOptions;
-import io.github.reqhelme.client.resilience.CircuitBreakerPolicy;
+import io.github.reqhelme.client.observe.RequestObserver;
 import io.github.reqhelme.client.resilience.AdaptiveConcurrencyPolicy;
+import io.github.reqhelme.client.resilience.CircuitBreakerPolicy;
 import io.github.reqhelme.client.resilience.HedgePolicy;
 import io.github.reqhelme.client.resilience.RateLimitPolicy;
 import io.github.reqhelme.client.resilience.RetryPolicy;
@@ -55,6 +59,9 @@ final class ClientPropertiesApplier {
     ReqHelmeClient.Builder apply(ReqHelmeClient.Builder builder, ReqHelmeProperties.Client properties,
                                  ReqHelmeProperties.Client parent, String path, boolean allowCredentials) {
         ReqHelmeClient.Builder b = builder;
+        if (!allowCredentials && properties.getExtends() != null) {
+            throw new ReqHelmeConfigurationException(path + ".extends is only supported on named clients");
+        }
         if (properties.getBaseUrl() != null) {
             b = b.baseUrl(properties.getBaseUrl());
         }
@@ -93,6 +100,25 @@ final class ClientPropertiesApplier {
         }
         if (properties.getExecutor() != null) {
             b = b.executor(bean(properties.getExecutor(), Executor.class, path + ".executor"));
+        }
+        if (properties.getHeaderProviders() != null) {
+            for (String name : properties.getHeaderProviders()) {
+                b = b.headerProvider(bean(name, HeaderProvider.class, path + ".header-providers"));
+            }
+        }
+        if (properties.getInterceptors() != null) {
+            for (String name : properties.getInterceptors()) {
+                b = b.requestInterceptor(bean(name, ClientInterceptor.class, path + ".interceptors"));
+            }
+        }
+        if (properties.getObservers() != null) {
+            for (String name : properties.getObservers()) {
+                b = b.observer(bean(name, RequestObserver.class, path + ".observers"));
+            }
+        }
+        if (properties.getExceptionHandlers() != null) {
+            b = b.exceptionHandlers(bean(properties.getExceptionHandlers(), ExceptionHandlers.class,
+                    path + ".exception-handlers"));
         }
         b = ssl(b, properties.getSsl(), path + ".ssl");
         b = proxy(b, properties.getProxy(), path + ".proxy");

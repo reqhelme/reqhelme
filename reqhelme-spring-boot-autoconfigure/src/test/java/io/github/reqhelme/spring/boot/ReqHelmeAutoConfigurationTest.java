@@ -5,6 +5,7 @@ import io.github.reqhelme.client.ReqHelmeClient;
 import io.github.reqhelme.client.error.HttpClientErrorException;
 import io.github.reqhelme.client.error.ReqHelmeAdvice;
 import io.github.reqhelme.client.error.ReqHelmeExceptionHandler;
+import io.github.reqhelme.client.interceptor.HeaderProvider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,7 @@ import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 
 import java.io.IOException;
@@ -233,6 +235,86 @@ class ReqHelmeAutoConfigurationTest {
         @Bean
         GlobalAdvice globalAdvice() {
             return new GlobalAdvice();
+        }
+    }
+
+    @Test
+    void clientsExtendOtherClientsAndReferenceBeans() {
+        runner.withPropertyValues(
+                        "reqhelme.clients.internal.base-url=" + url(),
+                        "reqhelme.clients.internal.headers.X-Type=internal",
+                        "reqhelme.clients.internal.header-providers=correlationHeaders",
+                        "reqhelme.clients.orders.extends=internal",
+                        "reqhelme.clients.orders.headers.X-Team=orders")
+                .withUserConfiguration(HeaderProviderConfiguration.class)
+                .run(context -> {
+                    ReqHelmeClient orders = context.getBean(ReqHelmeClients.class).get("orders");
+                    orders.get().uri("/x").retrieve().body(String.class);
+                    assertThat(lastHeader("X-Type")).isEqualTo("internal");
+                    assertThat(lastHeader("X-Team")).isEqualTo("orders");
+                    assertThat(lastHeader("X-Correlation-Id")).isEqualTo("corr-1");
+                });
+    }
+
+    @Test
+    void extendsCycleFailsStartup() {
+        runner.withPropertyValues(
+                        "reqhelme.clients.a.extends=b",
+                        "reqhelme.clients.b.extends=a")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context).getFailure().hasStackTraceContaining("cycle");
+                });
+    }
+
+    @Test
+    void higherPrecedenceAdviceReplacesLibraryAdvice() {
+        runner.withPropertyValues("reqhelme.clients.payments.base-url=" + url())
+                .withUserConfiguration(LayeredAdviceConfiguration.class)
+                .run(context -> {
+                    ReqHelmeClient payments = context.getBean(ReqHelmeClients.class).get("payments");
+                    assertThatThrownBy(() -> payments.get().uri("/missing").retrieve().body(String.class))
+                            .isInstanceOf(IllegalArgumentException.class)
+                            .hasMessage("application");
+                });
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class HeaderProviderConfiguration {
+        @Bean
+        HeaderProvider correlationHeaders() {
+            return (destination, headers) -> headers.accept("X-Correlation-Id", "corr-1");
+        }
+    }
+
+    @Order(Ordered.LOWEST_PRECEDENCE)
+    @ReqHelmeAdvice
+    public static class LibraryAdvice {
+        @ReqHelmeExceptionHandler
+        public RuntimeException onClientError(HttpClientErrorException e) {
+            return new IllegalStateException("library", e);
+        }
+    }
+
+    @Order(0)
+    @ReqHelmeAdvice
+    public static class ApplicationAdvice {
+        @ReqHelmeExceptionHandler
+        public RuntimeException onClientError(HttpClientErrorException e) {
+            return new IllegalArgumentException("application", e);
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class LayeredAdviceConfiguration {
+        @Bean
+        LibraryAdvice libraryAdvice() {
+            return new LibraryAdvice();
+        }
+
+        @Bean
+        ApplicationAdvice applicationAdvice() {
+            return new ApplicationAdvice();
         }
     }
 }

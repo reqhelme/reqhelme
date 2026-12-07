@@ -536,6 +536,32 @@ Context is captured when an async request is submitted and restored around the w
 thread, then removed. Previous values are restored afterwards. `Parallel` and `OrderedExecutor`
 accept propagators as well. A failing propagator never stops the others from being restored.
 
+### Header providers
+
+A `HeaderProvider` adds headers to each request from wherever your application keeps request
+information: MDC, a `ThreadLocal`, a `ScopedValue`, servlet request attributes or your own context
+object. ReqHelme does not depend on any of them.
+
+```java
+HeaderProvider correlation = (destination, headers) -> {
+    headers.accept("X-Correlation-Id", MDC.get("correlationId"));
+    headers.accept("X-Tenant-Id", TenantContext.currentId());
+};
+
+ReqHelmeClient internal = ReqHelmeClient.builder()
+        .contextPropagator(ContextPropagator.ofMap(MDC::getCopyOfContextMap, MDC::setContextMap, MDC::clear))
+        .headerProvider(correlation, "*.internal.example.com")   // only these destinations
+        .build();
+```
+
+- One provider instance can be shared by any number of clients; it must be thread-safe.
+- It runs once per request (retries reuse the result) on the thread that executes the request. For
+  async requests, register a context propagator so the provider sees the caller's context.
+- Host patterns restrict where headers go; without patterns, every destination gets them.
+- `null` values are skipped. Credential headers (`Authorization`, `Proxy-Authorization`, `Cookie`)
+  are rejected, so request context is never turned into credentials by accident; use `auth(...)`.
+- With Spring, reference provider beans per client: `reqhelme.clients.<name>.header-providers`.
+
 ### Outcomes and results
 
 Each request ends with a caller outcome (`RequestSummary.Outcome`): `SUCCESS`, `HTTP_ERROR`,
@@ -1505,7 +1531,46 @@ Precedence, lowest to highest: built-in defaults, infrastructure (JsonMapper, me
 `reqhelme.defaults`, `reqhelme.clients.<name>`, customizers, then whatever you set on the builder
 in code.
 
-Bean references from YAML (`json-mapper`, `executor`, `auth.provider`, `ssl.bundle`) must exist.
+### Reusable client types
+
+A client can start from another configured client with `extends`, so a company can define its client
+types once and services only add what differs:
+
+```yaml
+reqhelme:
+  clients:
+    internal:                       # a client type; also usable as a client itself
+      timeout: 2s
+      header-providers: [correlationHeaders]
+      exception-handlers: internalErrors
+      retry:
+        enabled: true
+    partner:
+      timeout: 5s
+      circuit-breaker:
+        enabled: true
+    orders:
+      extends: internal
+      base-url: https://orders.internal.example.com
+    payment-provider:
+      extends: partner
+      base-url: https://api.payments.example.com
+      timeout: 3s                   # overrides the type
+```
+
+Settings are applied from the most general client to the most specific one: single values are
+overridden, headers merge by name, and header providers, interceptors, observers and exception
+handlers add up (so declare each of those on one level only). Chains can be several
+levels deep; cycles and unknown names fail at startup.
+
+A shared company library can also ship its own auto-configuration that contributes
+`ReqHelmeClientCustomizer`s (for example one that applies to every client whose name starts with
+`partner-` by overriding `appliesTo`), `HeaderProvider` and `ExceptionHandlers` beans and
+`@ReqHelmeAdvice` classes. Applications keep the last word: their `reqhelme.clients.<name>`
+properties, client-scoped customizers and higher-precedence advice override the library.
+
+Bean references from YAML (`json-mapper`, `executor`, `auth.provider`, `header-providers`,
+`interceptors`, `observers`, `exception-handlers`, `ssl.bundle`) must exist.
 Otherwise startup fails with a message naming the property. Credential headers in
 `reqhelme.defaults.headers` are rejected.
 
@@ -1536,6 +1601,11 @@ startup; changing them requires a restart.
 | `headers.<name>` | String | none | Credential headers (`Authorization`, `Cookie`, `Proxy-Authorization`) only per client |
 | `json-mapper` | bean name | application `JsonMapper` | |
 | `executor` | bean name | virtual threads | |
+| `extends` | client name | none | Named clients only: start from another `reqhelme.clients` entry |
+| `header-providers` | list of bean names | none | `HeaderProvider` beans |
+| `interceptors` | list of bean names | none | `ClientInterceptor` beans, in order |
+| `observers` | list of bean names | none | `RequestObserver` beans |
+| `exception-handlers` | bean name | none | An `ExceptionHandlers` bean for this client |
 | `ssl.bundle` | String | none | Spring SSL bundle |
 | `ssl.verify-certificates` | Boolean | true | **Security-sensitive**: false accepts any certificate |
 | `ssl.verify-hostname` | Boolean | true | **Security-sensitive** |

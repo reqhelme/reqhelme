@@ -25,6 +25,7 @@ import io.github.reqhelme.client.resilience.HedgePolicy;
 import io.github.reqhelme.client.resilience.RateLimitPolicy;
 import io.github.reqhelme.client.resilience.RetryPolicy;
 import io.github.reqhelme.client.interceptor.ClientRequestInitializer;
+import io.github.reqhelme.client.interceptor.HeaderProvider;
 import io.github.reqhelme.client.internal.DefaultClientBuilder;
 import io.github.reqhelme.client.transport.HttpTransport;
 import io.github.reqhelme.client.transport.ProxySettings;
@@ -171,6 +172,14 @@ public interface ReqHelmeClient extends AutoCloseable {
         Builder requestInitializer(ClientRequestInitializer initializer);
 
         Builder requestInitializers(Consumer<List<ClientRequestInitializer>> initializersConsumer);
+
+        /**
+         * Adds headers computed per request by {@code provider}, only for destinations matching
+         * {@code hostPatterns} (every destination when none are given). See {@link HeaderProvider}.
+         */
+        default Builder headerProvider(HeaderProvider provider, String... hostPatterns) {
+            return requestInitializer(HeaderProvider.initializer(provider, hostPatterns));
+        }
 
         /**
          * Customizes a copy of the ordered converter list (add, insert, replace, remove). The list starts with
