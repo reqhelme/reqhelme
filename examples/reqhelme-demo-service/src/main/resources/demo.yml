@@ -39,15 +39,19 @@ reqhelme:
         enabled: true
         max-attempts: 3
         initial-backoff: 100ms
+      rate-limit:
+        permits: 20
+        period: 1s
+
+    # Own client for the breaker demo, so failures of other demos never open it.
+    guarded:
+      base-url: ${external.downstream.base-url}
       circuit-breaker:
         enabled: true
         window-size: 10
         minimum-calls: 5
         failure-rate-threshold: 50
         open-duration: 10s
-      rate-limit:
-        permits: 20
-        period: 1s
 
     secured:
       base-url: ${external.downstream.base-url}

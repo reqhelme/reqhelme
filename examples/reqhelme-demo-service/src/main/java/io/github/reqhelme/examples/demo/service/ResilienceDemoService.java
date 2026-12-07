@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.util.Map;
 
-/** Deadlines, retry, circuit breaker, rate limiting and fallbacks with the "resilient" client. */
+/** Deadlines, retry, rate limiting and fallbacks ("resilient" client) and a circuit breaker ("guarded"). */
 @Service
 public class ResilienceDemoService {
 
@@ -21,11 +21,14 @@ public class ResilienceDemoService {
 
     private final ReqHelmeClient resilient;
 
+    private final ReqHelmeClient guarded;
     private final String faultUrl;
 
     public ResilienceDemoService(@Qualifier("resilient") ReqHelmeClient resilient,
+                                 @Qualifier("guarded") ReqHelmeClient guarded,
                                  @Value("${external.downstream.fault-url}") String faultUrl) {
         this.resilient = resilient;
+        this.guarded = guarded;
         this.faultUrl = faultUrl;
     }
 
@@ -76,7 +79,7 @@ public class ResilienceDemoService {
         int reachedServer = 0;
         for (int i = 0; i < calls; i++) {
             try {
-                resilient.get().uri("/faults/status/500").retrieve().toBodilessEntity();
+                guarded.get().uri("/faults/status/500").retrieve().toBodilessEntity();
             } catch (CircuitBreakerOpenException e) {
                 failedFast++;
             } catch (DownstreamUnavailableException e) {
