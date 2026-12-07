@@ -4,6 +4,8 @@ import io.github.reqhelme.core.exception.AdmissionRejectedException;
 
 import java.time.Duration;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -35,12 +37,11 @@ public final class ConcurrencyLimiter {
     private final String name;
     private final int maxQueued;
     private final ReentrantLock lock = new ReentrantLock();
-    private final ArrayDeque<Waiter>[] queues;
+    private final List<ArrayDeque<Waiter>> queues;
     private volatile int limit;
     private volatile int active;
     private volatile int waiting;
 
-    @SuppressWarnings("unchecked")
     public ConcurrencyLimiter(String name, int maxConcurrent, int maxQueued) {
         this.name = Objects.requireNonNull(name, "name");
         if (maxConcurrent < 1) {
@@ -51,10 +52,11 @@ public final class ConcurrencyLimiter {
         }
         this.limit = maxConcurrent;
         this.maxQueued = maxQueued;
-        this.queues = new ArrayDeque[PRIORITIES.length];
-        for (int i = 0; i < queues.length; i++) {
-            queues[i] = new ArrayDeque<>();
+        List<ArrayDeque<Waiter>> perPriority = new ArrayList<>(PRIORITIES.length);
+        for (int i = 0; i < PRIORITIES.length; i++) {
+            perPriority.add(new ArrayDeque<>());
         }
+        this.queues = List.copyOf(perPriority);
     }
 
     /**
@@ -79,7 +81,7 @@ public final class ConcurrencyLimiter {
                         context.requestId());
             }
             waiter = new Waiter(Thread.currentThread(), context.priority());
-            queues[waiter.priority.ordinal()].addLast(waiter);
+            queues.get(waiter.priority.ordinal()).addLast(waiter);
             waiting++;
         } finally {
             lock.unlock();
@@ -112,7 +114,7 @@ public final class ConcurrencyLimiter {
             if (waiter.granted) {
                 active--;
                 dispatch();
-            } else if (queues[waiter.priority.ordinal()].remove(waiter)) {
+            } else if (queues.get(waiter.priority.ordinal()).remove(waiter)) {
                 waiting--;
             }
         } finally {
@@ -148,8 +150,8 @@ public final class ConcurrencyLimiter {
         long now = System.nanoTime();
         int bestQueue = -1;
         long bestScore = Long.MIN_VALUE;
-        for (int i = 0; i < queues.length; i++) {
-            Waiter head = queues[i].peekFirst();
+        for (int i = 0; i < queues.size(); i++) {
+            Waiter head = queues.get(i).peekFirst();
             if (head == null) {
                 continue;
             }
@@ -160,7 +162,7 @@ public final class ConcurrencyLimiter {
                 bestQueue = i;
             }
         }
-        return bestQueue < 0 ? null : queues[bestQueue].pollFirst();
+        return bestQueue < 0 ? null : queues.get(bestQueue).pollFirst();
     }
 
     /**
