@@ -1,0 +1,16 @@
+server:
+  port: 8081
+
+downstream:
+  # Raw TCP server that drops connections, for transport-level faults.
+  fault-port: 8082
+  auth:
+    client-id: demo-client
+    client-secret: local-only-secret
+    login-user: legacy-user
+    login-password: local-only-password
+    token-ttl: 60s
+
+spring:
+  application:
+    name: downstream-test-service
