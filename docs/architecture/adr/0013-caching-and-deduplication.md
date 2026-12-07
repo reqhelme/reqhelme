@@ -37,3 +37,18 @@ Status: accepted (Phase 8)
 Conditional revalidation (ETag / If-None-Match), Caffeine/Redis/Spring Cache adapters, cache
 metrics, manual invalidation API on the client, preloading fallbacks from a remote cache before the
 deadline.
+
+## Addendum: revalidation and storage adapters
+
+- Revalidation: when a `cache(ttl)` entry is stale and still has a validator, the request goes out
+  with `If-None-Match` (ETag) or else `If-Modified-Since` (Last-Modified). A `304` merges the new
+  headers into the stored entry, restarts its age (the server just confirmed it) and serves the
+  stored body. The summary source is `REVALIDATED`. Requests the caller already made conditional are
+  not touched. Deduplication keys a revalidating request separately from a plain one.
+- `CachedResponseCodec` writes entries in a versioned binary form (magic, version, status, times,
+  headers, vary values, body). It has no class names and bounded lengths, so decoding cannot
+  instantiate types or allocate unbounded memory.
+- `SpringCacheResponseCache` (Spring Boot module) stores encoded entries in any Spring `Cache`.
+  `reqhelme.cache.spring-cache=<name>` selects it for managed clients, and `reqhelme.cache.shared=true`
+  marks it as shared across instances, so `private` responses are not stored. An unknown cache
+  name or a missing `CacheManager` fails at startup.

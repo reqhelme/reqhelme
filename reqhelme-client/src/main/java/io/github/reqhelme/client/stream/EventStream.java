@@ -72,7 +72,7 @@ public final class EventStream<T> implements Iterable<T>, AutoCloseable {
             response.close();
             throw failure(e);
         }
-        arm(limits.firstEvent().toNanos());
+        arm(Math.min(limits.firstEvent().toNanos(), limits.idle().toNanos()));
     }
 
     /** Blocks until the next item is available; {@code false} at the end of the stream or after close. */

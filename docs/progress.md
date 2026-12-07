@@ -1,5 +1,16 @@
 # Progress
 
+## 2026-12-07 — Batch 13: revalidation, cache adapters, build fixes
+
+```text
+Phase / status: IN PROGRESS. Owner build of batches 10-12 ran: core green; client failures fixed in
+         e35cdfb (stream close wake-up, logging redactor, immediate fallbacks, test server backlog,
+         OAuth2 test body). Stream idle watchdog now armed at the earliest limit.
+Covered: conditional revalidation (ETag / Last-Modified, 304 refresh, source REVALIDATED),
+         CachedResponseCodec, SpringCacheResponseCache + reqhelme.cache.spring-cache / shared.
+Next: embedded mock server and test annotations, dashboard tests and WebFlux variant, sampling.
+```
+
 ## 2026-12-07 — Batch 12: Phase 13 streaming, routing and admission
 
 ```text

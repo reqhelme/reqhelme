@@ -49,7 +49,9 @@ public record RequestSummary(String requestId, String clientName, String resourc
 
     /** Origin of the returned response. */
     public enum Source {
-        NETWORK, CACHE, CACHE_FALLBACK
+        NETWORK, CACHE, CACHE_FALLBACK,
+        /** A stored response the server confirmed unchanged with {@code 304 Not Modified}. */
+        REVALIDATED
     }
 
     /** Failure description; the message is already sanitized. */

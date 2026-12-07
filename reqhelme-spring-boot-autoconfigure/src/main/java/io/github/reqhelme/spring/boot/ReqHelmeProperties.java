@@ -40,6 +40,46 @@ public class ReqHelmeProperties {
     /** Named clients, available as beans qualified by their name and through {@link ReqHelmeClients}. */
     private Map<String, Client> clients = new LinkedHashMap<>();
 
+    /** Where {@code cache(...)} and {@code cacheFallback(...)} store responses for managed clients. */
+    private Cache cache = new Cache();
+
+    public Cache getCache() {
+        return cache;
+    }
+
+    public void setCache(Cache cache) {
+        this.cache = cache;
+    }
+
+    /** Response storage. Without {@code spring-cache} each client keeps a bounded in-memory cache. */
+    public static class Cache {
+
+        /** Name of a cache in the application's Spring {@code CacheManager} to store responses in. */
+        private String springCache;
+
+        /**
+         * Whether other application instances read the same cache (Redis, Hazelcast, ...); responses
+         * marked {@code Cache-Control: private} are then not stored.
+         */
+        private boolean shared;
+
+        public String getSpringCache() {
+            return springCache;
+        }
+
+        public void setSpringCache(String springCache) {
+            this.springCache = springCache;
+        }
+
+        public boolean isShared() {
+            return shared;
+        }
+
+        public void setShared(boolean shared) {
+            this.shared = shared;
+        }
+    }
+
     public Client getDefaults() {
         return defaults;
     }

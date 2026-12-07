@@ -30,6 +30,7 @@ public class HttpHeaders {
     public static final String IDEMPOTENCY_KEY = "Idempotency-Key";
     public static final String IF_MODIFIED_SINCE = "If-Modified-Since";
     public static final String IF_NONE_MATCH = "If-None-Match";
+    public static final String LAST_MODIFIED = "Last-Modified";
     public static final String LOCATION = "Location";
     public static final String PROXY_AUTHORIZATION = "Proxy-Authorization";
     public static final String RETRY_AFTER = "Retry-After";

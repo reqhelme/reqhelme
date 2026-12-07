@@ -16,6 +16,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.ssl.SslBundles;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -116,6 +118,33 @@ public class ReqHelmeAutoConfiguration {
                 }
                 MeterRegistry meterRegistry = meters.getIfUnique();
                 return meterRegistry == null ? builder : builder.observer(MicrometerObserver.create(meterRegistry));
+            };
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(CacheManager.class)
+    static class SpringCacheConfiguration {
+
+        /** Stores responses in {@code reqhelme.cache.spring-cache} when that property is set. */
+        @Bean
+        InfrastructureDefaults reqHelmeSpringResponseCache(ReqHelmeProperties properties,
+                                                           ObjectProvider<CacheManager> cacheManagers) {
+            return builder -> {
+                String name = properties.getCache().getSpringCache();
+                if (name == null || name.isBlank()) {
+                    return builder;
+                }
+                CacheManager manager = cacheManagers.getIfUnique();
+                if (manager == null) {
+                    throw new IllegalStateException("reqhelme.cache.spring-cache is set to '" + name
+                            + "' but there is no unique CacheManager bean");
+                }
+                Cache cache = manager.getCache(name);
+                if (cache == null) {
+                    throw new IllegalStateException("CacheManager has no cache named '" + name + "'");
+                }
+                return builder.responseCache(new SpringCacheResponseCache(cache, properties.getCache().isShared()));
             };
         }
     }

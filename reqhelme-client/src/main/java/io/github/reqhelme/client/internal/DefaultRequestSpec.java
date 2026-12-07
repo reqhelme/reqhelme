@@ -1072,16 +1072,18 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
             AuthProvider auth = effectiveAuth(request.uri());
             RetryPolicy retry = requestRetry != null ? requestRetry : config.retryPolicy();
             HedgePolicy hedge = effectiveHedge(request);
-            Hedging.Leg attempts = ctx -> Attempts.execute(request, ctx, retry, config.retryBudget(),
-                    idempotent, config.breakers(), config.rateLimiter(), auth,
-                    sent -> sendFollowingRedirects(ctx, sent));
-            ResponseCaching.Network network = hedge == null ? attempts::send
-                    : ctx -> Hedging.execute(ctx, hedge, config.hedgeBudgets().forPolicy(hedge), attempts);
+            ResponseCaching.NetworkFactory networks = outgoing -> {
+                Hedging.Leg attempts = ctx -> Attempts.execute(outgoing, ctx, retry, config.retryBudget(),
+                        idempotent, config.breakers(), config.rateLimiter(), auth,
+                        sent -> sendFollowingRedirects(ctx, sent));
+                return hedge == null ? attempts::send
+                        : ctx -> Hedging.execute(ctx, hedge, config.hedgeBudgets().forPolicy(hedge), attempts);
+            };
             if (!cacheSettings.active()) {
-                return network.send(context);
+                return networks.forRequest(request).send(context);
             }
             return ResponseCaching.execute(request, context, cacheSettings, config.responseCache(),
-                    config.deduplicator(), auth, state, Clock.systemUTC(), network);
+                    config.deduplicator(), auth, state, Clock.systemUTC(), networks);
         }
 
         private ClientResponse sendFollowingRedirects(ExecutionContext ctx, ClientRequest request)

@@ -51,27 +51,41 @@ final class ResponseCaching {
         ClientResponse send(ExecutionContext context) throws IOException;
     }
 
+    /** Builds the network call for a request; revalidation sends a conditional copy of the original. */
+    @FunctionalInterface
+    interface NetworkFactory {
+        Network forRequest(ClientRequest request);
+    }
+
     private static final Set<String> IDENTITY_HEADERS = HttpHeaders.CREDENTIAL_HEADER_KEYS;
     private static final Set<Integer> GATEWAY_STATUSES = Set.of(502, 503, 504);
+    private static final int NOT_MODIFIED = HttpStatus.NOT_MODIFIED.value();
 
     private ResponseCaching() {
     }
 
     static ClientResponse execute(ClientRequest request, ExecutionContext context, CacheSettings settings,
                                   ResponseCache cache, Deduplicator deduplicator, Object authIdentity,
-                                  ExecutionState state, Clock clock, Network network) throws IOException {
+                                  ExecutionState state, Clock clock, NetworkFactory networks) throws IOException {
         String key = key(request, settings, authIdentity);
+        CachedResponse stale = null;
         if (settings.ttl() != null) {
             CachedResponse hit = cache.get(key);
-            if (hit != null && hit.isFresh(clock.instant()) && varyMatches(hit, request)) {
-                state.source = RequestSummary.Source.CACHE;
-                return toResponse(hit);
+            if (hit != null && varyMatches(hit, request)) {
+                if (hit.isFresh(clock.instant())) {
+                    state.source = RequestSummary.Source.CACHE;
+                    return toResponse(hit);
+                }
+                stale = hit;
             }
         }
+        CachedResponse revalidating = revalidationCandidate(stale, request);
+        Network network = networks.forRequest(revalidating == null ? request : conditional(request, revalidating));
         ClientResponse response;
         try {
             response = settings.deduplicate()
-                    ? deduplicator.execute(key, context, network)
+                    ? deduplicator.execute(revalidating == null ? key : key + REVALIDATION_KEY_SUFFIX, context,
+                    network)
                     : network.send(context);
         } catch (IOException | RuntimeException failure) {
             CachedResponse fallback = fallbackFor(failure, context, settings, cache, key, request, clock);
@@ -84,6 +98,13 @@ final class ResponseCaching {
             throw failure;
         }
         int status = response.status().value();
+        if (revalidating != null && status == NOT_MODIFIED) {
+            response.close();
+            CachedResponse refreshed = refreshed(revalidating, response.headers(), settings, clock);
+            cache.put(key, refreshed);
+            state.source = RequestSummary.Source.REVALIDATED;
+            return toResponse(refreshed);
+        }
         if (settings.fallbackMaxAge() != null && settings.triggers().contains(CacheFallbackTrigger.GATEWAY_ERROR)
                 && GATEWAY_STATUSES.contains(status)) {
             CachedResponse fallback = usable(cache.get(key), settings.fallbackMaxAge(), request, clock);
@@ -145,17 +166,56 @@ final class ResponseCaching {
             return new StreamResponse(response, new SequenceInputStream(new ByteArrayInputStream(bytes), body));
         }
         response.close();
+        CachedResponse entry = new CachedResponse(200, headers, bytes, clock.instant(), freshFor(settings, control),
+                varyValues(vary, request));
+        cache.put(key, entry);
+        return toResponse(entry);
+    }
+
+    private static Duration freshFor(CacheSettings settings, CacheControl control) {
         Duration fresh = settings.ttl() != null ? settings.ttl() : Duration.ZERO;
         if (control.maxAge != null && control.maxAge.compareTo(fresh) < 0) {
             fresh = control.maxAge;
         }
-        if (control.noCache) {
-            fresh = Duration.ZERO;
+        return control.noCache ? Duration.ZERO : fresh;
+    }
+
+    /** A stale entry with a validator, unless the caller already made the request conditional. */
+    private static CachedResponse revalidationCandidate(CachedResponse stale, ClientRequest request) {
+        if (stale == null || request.headers().contains(HttpHeaders.IF_NONE_MATCH)
+                || request.headers().contains(HttpHeaders.IF_MODIFIED_SINCE)) {
+            return null;
         }
-        CachedResponse entry = new CachedResponse(200, headers, bytes, clock.instant(), fresh,
-                varyValues(vary, request));
-        cache.put(key, entry);
-        return toResponse(entry);
+        HttpHeaders stored = stale.headers();
+        return stored.contains(HttpHeaders.ETAG) || stored.contains(HttpHeaders.LAST_MODIFIED) ? stale : null;
+    }
+
+    private static ClientRequest conditional(ClientRequest request, CachedResponse stale) {
+        ClientRequest.Builder builder = request.mutate();
+        String etag = stale.headers().getFirst(HttpHeaders.ETAG);
+        if (etag != null) {
+            builder.headers().set(HttpHeaders.IF_NONE_MATCH, etag);
+        } else {
+            builder.headers().set(HttpHeaders.IF_MODIFIED_SINCE, stale.headers().getFirst(HttpHeaders.LAST_MODIFIED));
+        }
+        return builder.build();
+    }
+
+    /**
+     * The stored body with headers updated from the 304 (RFC 9111 section 4.3.4); the server has just
+     * confirmed it, so its age starts again.
+     */
+    private static CachedResponse refreshed(CachedResponse stale, HttpHeaders notModified, CacheSettings settings,
+                                            Clock clock) {
+        HttpHeaders merged = stale.headers().copy();
+        notModified.forEach((name, values) -> {
+            if (!name.equalsIgnoreCase(HttpHeaders.CONTENT_LENGTH)) {
+                merged.set(name, values);
+            }
+        });
+        CacheControl control = CacheControl.parse(merged.get(HttpHeaders.CACHE_CONTROL));
+        return new CachedResponse(stale.status(), merged, stale.body(), clock.instant(), freshFor(settings, control),
+                stale.varyValues());
     }
 
     /**
@@ -231,6 +291,7 @@ final class ResponseCaching {
     }
 
     private static final String VARY_ANY = "*";
+    private static final String REVALIDATION_KEY_SUFFIX = "|revalidate";
 
     private record CacheControl(boolean noStore, boolean noCache, boolean isPrivate, Duration maxAge) {
         private static final String NO_STORE = "no-store";
