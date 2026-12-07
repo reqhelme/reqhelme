@@ -6,8 +6,11 @@ ReqHelme is an HTTP integration library for Java 25 and Spring Boot 4. It gives 
 hard deadline, real cancellation, bounded resource usage and a consistent exception model behind a
 fluent API that will feel familiar to anyone who has used Spring's `RestClient`.
 
-> **Status: pre-alpha.** Test results are not recorded yet; see [docs/progress.md](docs/progress.md).
-> Nothing is published to Maven Central yet. Group id: `io.github.reqhelme`.
+> **Status: pre-alpha.** All module tests pass locally; nothing is published to Maven Central yet.
+> Group id: `io.github.reqhelme`. See [docs/progress.md](docs/progress.md).
+
+**Documentation:** [Getting started](docs/GETTING_STARTED.md) (five minutes) ·
+[Complete reference](docs/COMPLETE_REFERENCE.md) (every feature, option and extension point)
 
 ## Quick start (plain Java)
 
@@ -98,8 +101,7 @@ The application's Jackson `JsonMapper` is reused automatically.
 | `reqhelme-dashboard` | Optional read-only diagnostics page at `/reqhelme` (Spring MVC or WebFlux) | autoconfigure |
 | `reqhelme-bom` | Version alignment | — |
 
-Orchestration, remote operations, streaming and AI modules are planned; see
-the [roadmap](docs/roadmap.md).
+AI modules are planned; see the [roadmap](docs/roadmap.md).
 
 ## Building
 
@@ -111,6 +113,7 @@ Requires JDK 25.
 
 ## Documentation
 
+- [Getting started](docs/GETTING_STARTED.md) and the [complete reference](docs/COMPLETE_REFERENCE.md)
 - [Architecture](docs/architecture/architecture.md) and [ADRs](docs/architecture/adr/)
 - [Requirements](docs/spec/requirements.md)
 - [API and defaults](docs/spec/api-and-defaults.md)

@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-12-07 — Batch 15: documentation
+
+```text
+Phase / status: library build green on the owner's machine (all 13 modules; dashboard fixes in ef30678).
+Covered: docs/GETTING_STARTED.md and docs/COMPLETE_REFERENCE.md written from the implementation
+         (APIs, defaults and properties taken from the source); README links them.
+Not covered: compiled/auto-tested doc examples, benchmark numbers, logos (waiting for files).
+Next: logos in README, DEPLOYMENT_PROMPT.
+```
+
 ## 2026-12-07 — Batch 13: revalidation, cache adapters, build fixes
 
 ```text
