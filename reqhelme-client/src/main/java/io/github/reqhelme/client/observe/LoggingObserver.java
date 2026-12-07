@@ -20,6 +20,11 @@ public final class LoggingObserver implements RequestObserver {
         return options;
     }
 
+    /** The redactor for headers this observer logs. */
+    public Redactor redactor() {
+        return options.redactor();
+    }
+
     @Override
     public boolean wantsHeaders() {
         return options.detail() == LoggingOptions.Detail.HEADERS;

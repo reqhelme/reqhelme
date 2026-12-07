@@ -82,6 +82,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
@@ -90,6 +91,9 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
+
+    /** A fallback that only returns a prepared value may finish this much after the deadline. */
+    private static final long IMMEDIATE_FALLBACK_NANOS = TimeUnit.MILLISECONDS.toNanos(10);
 
     private static final Object UNSET = new Object();
     private static final DateTimeFormatter HTTP_DATE =
@@ -773,7 +777,11 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
             if (requestLogger != null && observer instanceof LoggingObserver) {
                 continue;
             }
-            if (observer.wantsHeaders()) {
+            if (observer instanceof LoggingObserver logger && logger.wantsHeaders()
+                    && logger.redactor() != Redactor.defaults()) {
+                notify(observer, summarize(context, group, request, response, normalized, mapped, state, true,
+                        logger.redactor()));
+            } else if (observer.wantsHeaders()) {
                 withHeaders = withHeaders != null ? withHeaders
                         : summarize(context, group, request, response, normalized, mapped, state, true,
                         Redactor.defaults());
@@ -1338,6 +1346,9 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
                     && cancelled.getReason() != CancellationReason.PARENT) {
                 throw failure;
             }
+            long fallbackStart = config.clock().nanoTime();
+            // the recovery budget is the tail of the total timeout, so it is already part of this
+            long allowed = Math.max(0L, start + totalTimeout().toNanos() - fallbackStart) + IMMEDIATE_FALLBACK_NANOS;
             T value;
             try {
                 value = fallback.apply(failure);
@@ -1347,7 +1358,7 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
                 }
                 throw fallbackFailure;
             }
-            if (config.clock().nanoTime() - start > totalTimeout().toNanos()) {
+            if (config.clock().nanoTime() - fallbackStart > allowed) {
                 throw failure;
             }
             return value;

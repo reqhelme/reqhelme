@@ -34,6 +34,7 @@ final class PublisherInputStream extends InputStream implements Flow.Subscriber<
 
     private static final Object COMPLETE = new Object();
     private static final Object ABORTED = new Object();
+    private static final Object CLOSED = new Object();
 
     private record Failure(Throwable error) {
     }
@@ -124,6 +125,8 @@ final class PublisherInputStream extends InputStream implements Flow.Subscriber<
         if (closed.compareAndSet(false, true)) {
             cancelSubscription();
             queue.clear();
+            // wakes a reader blocked in another thread (stream timeouts close from a timer)
+            queue.offer(CLOSED);
         }
     }
 
@@ -158,6 +161,9 @@ final class PublisherInputStream extends InputStream implements Flow.Subscriber<
             } else if (item == COMPLETE) {
                 finished = true;
                 return false;
+            } else if (item == CLOSED) {
+                queue.offer(CLOSED);
+                throw new IOException("Response body stream is closed");
             } else if (item == ABORTED) {
                 queue.offer(ABORTED); // keep sticky for subsequent reads
                 throw new ReqHelmeIOException(abortFailure());

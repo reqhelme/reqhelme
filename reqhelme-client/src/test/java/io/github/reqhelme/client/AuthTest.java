@@ -168,7 +168,7 @@ class AuthTest {
         idp.on("/token", exchange -> {
             tokenCalls.incrementAndGet();
             String authorization = exchange.getRequestHeaders().getFirst("Authorization");
-            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            String body = idp.lastRequest().bodyAsString();
             boolean ok = ("Basic " + Base64.getEncoder().encodeToString("svc:s3cret".getBytes(StandardCharsets.UTF_8)))
                     .equals(authorization) && body.contains("grant_type=client_credentials")
                     && body.contains("scope=orders.read");

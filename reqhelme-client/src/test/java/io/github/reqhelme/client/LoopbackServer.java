@@ -33,12 +33,15 @@ final class LoopbackServer implements AutoCloseable {
         }
     }
 
+    /** Concurrency tests open hundreds of connections at once; the OS default backlog refuses some. */
+    private static final int BACKLOG = 1024;
+
     private final HttpServer server;
     private final Map<String, HttpHandler> handlers = new ConcurrentHashMap<>();
     private final List<Recorded> requests = new CopyOnWriteArrayList<>();
 
     LoopbackServer() throws IOException {
-        server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), BACKLOG);
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.createContext("/", exchange -> {
             byte[] body = exchange.getRequestBody().readAllBytes();

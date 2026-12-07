@@ -268,9 +268,12 @@ class RoutingAndAdmissionTest {
     private static void take(ConcurrencyLimiter limiter, RequestPriority priority, String name, List<String> order,
                              CountDownLatch queued) {
         queued.countDown();
-        try (ConcurrencyLimiter.Permit permit = limiter.acquire(context(priority))) {
+        ConcurrencyLimiter.Permit permit = limiter.acquire(context(priority));
+        try {
             order.add(name);
             LoopbackServer.sleep(20);
+        } finally {
+            permit.close();
         }
     }
 

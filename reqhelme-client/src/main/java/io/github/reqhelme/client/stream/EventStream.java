@@ -97,6 +97,12 @@ public final class EventStream<T> implements Iterable<T>, AutoCloseable {
             }
             throw failure(e);
         }
+        if (expired != null) {
+            // a limit fired while the read was completing: the limit wins
+            next = null;
+            close();
+            throw failure(null);
+        }
         if (next == null) {
             finished = true;
             close();
