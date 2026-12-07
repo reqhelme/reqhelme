@@ -4,6 +4,7 @@ import io.github.reqhelme.client.error.ExceptionHandlers;
 import io.github.reqhelme.client.error.HttpClientErrorException;
 import io.github.reqhelme.client.error.HttpStatusException;
 import io.github.reqhelme.client.http.HttpMethod;
+import io.github.reqhelme.core.exception.ReqHelmeConfigurationException;
 import io.github.reqhelme.core.exception.ReqHelmeTimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -97,6 +98,17 @@ class ExceptionMappingTest {
             assertThatThrownBy(() -> client.get().uri("/missing").retrieve().body(String.class))
                     .isInstanceOf(IllegalArgumentException.class)
                     .satisfies(e -> assertThat(e.getSuppressed()).hasAtLeastOneElementOfType(HttpClientErrorException.class));
+        }
+    }
+
+    @Test
+    void duplicateRequestHandlersFailWhenRegistered() {
+        try (ReqHelmeClient client = ReqHelmeClient.create(server.baseUrl())) {
+            ReqHelmeClient.RequestHeadersSpec<?> spec = client.get().uri("/missing")
+                    .exceptionHandler(HttpStatusException.class, (e, ctx) -> new DownstreamUnavailable("a", e));
+            assertThatThrownBy(() -> spec.exceptionHandler(HttpStatusException.class,
+                    (e, ctx) -> new DownstreamUnavailable("b", e)))
+                    .isInstanceOf(ReqHelmeConfigurationException.class);
         }
     }
 }

@@ -21,8 +21,12 @@ import org.springframework.cache.CacheManager;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.OrderUtils;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.function.UnaryOperator;
 
@@ -45,15 +49,33 @@ public class ReqHelmeAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(name = "reqHelmeExceptionHandlers")
     public ExceptionHandlers reqHelmeExceptionHandlers(ApplicationContext context) {
-        ExceptionHandlers.Builder builder = ExceptionHandlers.builder();
-        for (Object advice : context.getBeansWithAnnotation(ReqHelmeAdvice.class).values()) {
+        List<Object> advices = new ArrayList<>(context.getBeansWithAnnotation(ReqHelmeAdvice.class).values());
+        for (Object advice : advices) {
             if (AopUtils.isAopProxy(advice)) {
                 throw new IllegalStateException("@ReqHelmeAdvice beans must not be proxied: "
                         + AopUtils.getTargetClass(advice).getName());
             }
-            builder.advice(advice);
         }
-        return builder.build();
+        // Lowest precedence first: an advice with a higher @Order precedence replaces handlers of
+        // lower-precedence advice (e.g. a shared library's) for the same scope and exception type.
+        // Advice beans with the same order are combined, and conflicts between them are rejected.
+        advices.sort(Comparator.comparingInt(ReqHelmeAutoConfiguration::adviceOrder).reversed());
+        ExceptionHandlers result = ExceptionHandlers.empty();
+        int index = 0;
+        while (index < advices.size()) {
+            int order = adviceOrder(advices.get(index));
+            ExceptionHandlers.Builder sameOrder = ExceptionHandlers.builder();
+            while (index < advices.size() && adviceOrder(advices.get(index)) == order) {
+                sameOrder.advice(advices.get(index++));
+            }
+            result = result.overriddenBy(sameOrder.build());
+        }
+        return result;
+    }
+
+    private static int adviceOrder(Object advice) {
+        return advice instanceof Ordered ordered ? ordered.getOrder()
+                : OrderUtils.getOrder(advice.getClass(), Ordered.LOWEST_PRECEDENCE);
     }
 
     @Bean

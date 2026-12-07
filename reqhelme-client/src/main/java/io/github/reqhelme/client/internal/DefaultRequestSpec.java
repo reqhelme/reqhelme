@@ -113,6 +113,7 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
     private URI uri;
     private String uriTemplate;
     private ExceptionHandlers.Builder requestExceptionHandlers;
+    private ExceptionHandlers requestLevelHandlers = ExceptionHandlers.empty();
     private Object apiVersion = UNSET;
     private Object body;
     private Type bodyType;
@@ -484,6 +485,7 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
             requestExceptionHandlers = ExceptionHandlers.builder();
         }
         requestExceptionHandlers.add(ExceptionHandlers.Scope.REQUEST, null, type, mapper);
+        requestLevelHandlers = requestExceptionHandlers.build();
         return this;
     }
 
@@ -838,8 +840,7 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
     }
 
     private RuntimeException mapException(RuntimeException failure, ExecutionContext context) {
-        ExceptionHandlers requestLevel = requestExceptionHandlers == null
-                ? ExceptionHandlers.empty() : requestExceptionHandlers.build();
+        ExceptionHandlers requestLevel = requestLevelHandlers;
         if (requestLevel.isEmpty() && config.exceptionHandlers().isEmpty()) {
             return failure;
         }

@@ -615,11 +615,55 @@ Rules:
   An advice can't combine hosts and clients.
 - Handlers registered for a supertype never receive `ReqHelmeCancelledException`. Register for it
   explicitly.
-- Duplicate registrations for the same scope, selector and type are rejected at startup.
-- Mapping happens after retries and before fallbacks: fallbacks receive the mapped exception,
-  whose cause is the original.
+- Duplicate registrations for the same scope, selector and type are rejected: at startup for
+  client and shared handlers, and as soon as a second request-level handler is added.
+- Mapping happens after retries, circuit breaker, authentication replay and cached fallback, so a
+  mapper never prevents them. Fallbacks such as `bodyOrElse` receive the mapped exception, whose
+  cause is the original.
 - `RequestContext` gives `requestId()`, `clientName()`, `method()`, `uri()`, `uriTemplate()`,
-  `host()`, `phase()`, `elapsed()`, `remaining()`, `responseStatus()` and `attributes()`.
+  `host()`, `phase()`, `elapsed()`, `remaining()`, `responseStatus()`, `attributes()` and
+  `attempts()`. More than one attempt on a failure means retries were exhausted.
+
+What a mapper can inspect:
+
+| Failure | Exception | Useful details |
+|---|---|---|
+| HTTP status | `HttpClientErrorException`, `HttpServerErrorException`, `UnknownHttpStatusException` | `getStatus()`, `getResponseHeaders()`, `getResponseBodyAsString()`, `getResponseBodyAs(Type.class)` (body kept up to 64 KiB) |
+| Timeout | `ReqHelmeTimeoutException` | `getKind()`, `getLimit()`, `getElapsed()`, `getRemoteOutcome()` (`NOT_SENT` or `UNKNOWN`) |
+| Network | `TransportException` | `getKind()` (DNS, connect, TLS, I/O), `getRemoteOutcome()` |
+| Body conversion | `ConversionException` | `getDirection()` (serialize or deserialize) |
+| Token endpoint | `AuthenticationException` | the token endpoint failure as `getCause()` |
+| Circuit breaker open | `CircuitBreakerOpenException` | `getBreakerName()` |
+| Rate limit, admission | `RateLimitedException`, `AdmissionRejectedException` | `getLimiterName()` on admission rejections |
+
+### Handlers from a shared library
+
+A company library can ship `@ReqHelmeAdvice` beans for all its services. An application replaces a
+library handler by declaring an advice with a higher precedence for the same scope and exception
+type; handlers it does not redeclare stay in place:
+
+```java
+// In the shared library
+@Component
+@Order(Ordered.LOWEST_PRECEDENCE)
+@ReqHelmeAdvice
+public class CompanyErrors {
+    @ReqHelmeExceptionHandler
+    public RuntimeException http(HttpStatusException e, RequestContext ctx) { return CompanyException.from(e, ctx); }
+}
+
+// In one application
+@Component
+@Order(0)
+@ReqHelmeAdvice
+public class OrderServiceErrors {
+    @ReqHelmeExceptionHandler
+    public RuntimeException http(HttpStatusException e, RequestContext ctx) { return OrderException.from(e); }
+}
+```
+
+Advice beans with the same order are combined, and a conflict between them fails at startup. In
+plain Java the same is available as `libraryHandlers.overriddenBy(applicationHandlers)`.
 
 ---
 

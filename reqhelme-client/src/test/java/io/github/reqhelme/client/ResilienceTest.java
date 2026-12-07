@@ -91,6 +91,18 @@ class ResilienceTest {
     }
 
     @Test
+    void exceptionMappersSeeTheAttemptCount() {
+        try (ReqHelmeClient client = builder().retry(FAST_RETRY)
+                .exceptionHandler(HttpServerErrorException.class,
+                        (e, context) -> new IllegalStateException("attempts=" + context.attempts(), e))
+                .build()) {
+            assertThatThrownBy(() -> client.get().uri("/down").retrieve().body(String.class))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("attempts=3");
+        }
+    }
+
+    @Test
     void postIsNotRetriedUnlessMarkedIdempotent() {
         try (ReqHelmeClient client = builder().retry(FAST_RETRY).build()) {
             assertThatThrownBy(() -> client.post().uri("/down").body("x").retrieve().body(String.class))

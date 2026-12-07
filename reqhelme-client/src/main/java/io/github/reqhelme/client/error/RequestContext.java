@@ -36,4 +36,12 @@ public interface RequestContext {
     int responseStatus();
 
     Map<String, Object> attributes();
+
+    /**
+     * Network attempts made for this request, retries and hedged copies included; {@code 0} if
+     * nothing was sent. More than one attempt on a failure means retries were exhausted.
+     */
+    default int attempts() {
+        return 0;
+    }
 }

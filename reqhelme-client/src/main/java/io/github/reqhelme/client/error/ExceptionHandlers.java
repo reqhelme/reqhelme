@@ -81,6 +81,37 @@ public final class ExceptionHandlers {
         return new ExceptionHandlers(combined);
     }
 
+    /**
+     * Combines two sets where {@code overrides} wins: its registrations replace this set's
+     * registrations for the same scope, selector and exception type. Used to let an application
+     * replace handlers contributed by a shared library.
+     */
+    public ExceptionHandlers overriddenBy(ExceptionHandlers overrides) {
+        if (overrides.isEmpty()) {
+            return this;
+        }
+        if (isEmpty()) {
+            return overrides;
+        }
+        List<Registration> combined = new ArrayList<>(registrations.size() + overrides.registrations.size());
+        for (Registration registration : registrations) {
+            if (overrides.registrations.stream().noneMatch(o -> sameKey(o, registration))) {
+                combined.add(registration);
+            }
+        }
+        combined.addAll(overrides.registrations);
+        return new ExceptionHandlers(combined);
+    }
+
+    private static boolean sameKey(Registration a, Registration b) {
+        return a.scope() == b.scope() && a.type() == b.type() && Objects.equals(selectorKey(a), selectorKey(b));
+    }
+
+    private static String selectorKey(Registration registration) {
+        return registration.scope() == Scope.HOST ? HostPattern.parse(registration.selector()).key()
+                : registration.selector();
+    }
+
     /** The best registration for the failure, or {@code null}. */
     public Registration resolve(Throwable failure, RequestContext context) {
         for (Scope scope : Scope.values()) {

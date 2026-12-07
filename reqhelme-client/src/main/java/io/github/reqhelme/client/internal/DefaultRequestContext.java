@@ -91,6 +91,11 @@ final class DefaultRequestContext implements RequestContext {
     }
 
     @Override
+    public int attempts() {
+        return context.attempts();
+    }
+
+    @Override
     public String toString() {
         return "RequestContext[" + requestId() + ", " + method + " " + host() + "]";
     }

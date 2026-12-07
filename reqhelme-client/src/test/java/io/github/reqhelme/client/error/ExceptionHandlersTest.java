@@ -159,4 +159,27 @@ class ExceptionHandlersTest {
                 .isEqualTo("advice:api.billing.com");
         assertThat(handlers.resolve(timeout(), context("https://x.com/", null, HttpMethod.GET, null))).isNull();
     }
+
+    @Test
+    void overridesReplaceTheSameScopeAndType() {
+        ExceptionHandlers library = ExceptionHandlers.builder()
+                .global(ReqHelmeException.class, tag("library"))
+                .host("API.Pay.com", ReqHelmeException.class, tag("library-host"))
+                .client("payments", ReqHelmeException.class, tag("library-client"))
+                .build();
+        ExceptionHandlers application = ExceptionHandlers.builder()
+                .global(ReqHelmeException.class, tag("application"))
+                .host("api.pay.com", ReqHelmeException.class, tag("application-host"))
+                .build();
+
+        ExceptionHandlers combined = library.overriddenBy(application);
+
+        assertThat(combined.registrations()).hasSize(3);
+        assertThat(resolvedBy(combined, timeout(), context("https://other.com/", null, HttpMethod.GET, null)))
+                .isEqualTo("application");
+        assertThat(resolvedBy(combined, timeout(), context("https://api.pay.com/", null, HttpMethod.GET, null)))
+                .isEqualTo("application-host");
+        assertThat(resolvedBy(combined, timeout(), context("https://api.pay.com/", "payments", HttpMethod.GET, null)))
+                .isEqualTo("library-client");
+    }
 }
