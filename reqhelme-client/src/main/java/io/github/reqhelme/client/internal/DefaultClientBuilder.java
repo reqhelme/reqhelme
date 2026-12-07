@@ -16,6 +16,8 @@ import io.github.reqhelme.client.observe.LoggingObserver;
 import io.github.reqhelme.client.observe.LoggingOptions;
 import io.github.reqhelme.client.observe.RequestObserver;
 import io.github.reqhelme.client.resilience.CircuitBreakerPolicy;
+import io.github.reqhelme.client.resilience.AdaptiveConcurrencyPolicy;
+import io.github.reqhelme.client.resilience.HedgePolicy;
 import io.github.reqhelme.client.resilience.RateLimitPolicy;
 import io.github.reqhelme.client.resilience.RateLimiter;
 import io.github.reqhelme.client.resilience.RetryBudget;
@@ -105,6 +107,9 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
         RetryPolicy retryPolicy = RetryPolicy.NONE;
         CircuitBreakerPolicy circuitBreaker;
         RateLimitPolicy rateLimit;
+        HedgePolicy hedgePolicy;
+        AdaptiveConcurrencyPolicy adaptiveConcurrency;
+        int maxConcurrentPerOrigin;
         AuthProvider auth;
         List<String> authHosts = List.of();
         ResponseCache responseCache;
@@ -148,6 +153,9 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
             copy.retryPolicy = retryPolicy;
             copy.circuitBreaker = circuitBreaker;
             copy.rateLimit = rateLimit;
+            copy.hedgePolicy = hedgePolicy;
+            copy.adaptiveConcurrency = adaptiveConcurrency;
+            copy.maxConcurrentPerOrigin = maxConcurrentPerOrigin;
             copy.auth = auth;
             copy.authHosts = authHosts;
             copy.responseCache = responseCache;
@@ -505,6 +513,24 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
     }
 
     @Override
+    public ReqHelmeClient.Builder hedging(HedgePolicy policy) {
+        return with(b -> b.hedgePolicy = policy);
+    }
+
+    @Override
+    public ReqHelmeClient.Builder adaptiveConcurrency(AdaptiveConcurrencyPolicy policy) {
+        return with(b -> b.adaptiveConcurrency = policy);
+    }
+
+    @Override
+    public ReqHelmeClient.Builder maxConcurrentRequestsPerOrigin(int max) {
+        if (max < 1) {
+            throw new IllegalArgumentException("maxConcurrentRequestsPerOrigin must be >= 1");
+        }
+        return with(b -> b.maxConcurrentPerOrigin = max);
+    }
+
+    @Override
     public ReqHelmeClient.Builder auth(AuthProvider provider) {
         return with(b -> {
             b.auth = provider;
@@ -599,6 +625,13 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
             throw e;
         }
 
+        ConcurrencyLimiter clientLimiter = new ConcurrencyLimiter(state.name == null ? "client" : state.name,
+                state.adaptiveConcurrency != null ? state.adaptiveConcurrency.initialLimit()
+                        : state.maxConcurrentRequests, state.maxQueuedRequests);
+        List<RequestObserver> observers = observers();
+        if (state.adaptiveConcurrency != null) {
+            observers = append(observers, new AdaptiveLimitController(state.adaptiveConcurrency, clientLimiter));
+        }
         ClientConfig config = new ClientConfig(
                 state.name,
                 factory,
@@ -619,13 +652,12 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
                 state.redirectPolicy,
                 state.timeout,
                 clientExecutor,
-                new ConcurrencyLimiter(state.name == null ? "client" : state.name, state.maxConcurrentRequests,
-                        state.maxQueuedRequests),
+                clientLimiter,
                 state.globalLimiter,
                 groups,
                 state.groupResolver,
                 state.contextPropagators,
-                observers(),
+                observers,
                 state.retryPolicy,
                 retryBudget(),
                 state.circuitBreaker == null ? null
@@ -634,6 +666,10 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
                 authBinding(),
                 state.responseCache != null ? state.responseCache : InMemoryResponseCache.create(),
                 new Deduplicator(),
+                state.hedgePolicy,
+                new Hedging.Budgets(),
+                state.maxConcurrentPerOrigin > 0
+                        ? new OriginLimits(state.maxConcurrentPerOrigin, state.maxQueuedRequests) : null,
                 state.listener,
                 state.clock,
                 this);

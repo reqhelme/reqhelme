@@ -7,6 +7,7 @@ import io.github.reqhelme.client.observe.LoggingOptions;
 import io.github.reqhelme.client.observe.Redactor;
 import io.github.reqhelme.client.observe.RequestObserver;
 import io.github.reqhelme.client.observe.RequestSummary;
+import io.github.reqhelme.client.resilience.HedgePolicy;
 import io.github.reqhelme.client.resilience.RetryPolicy;
 import io.github.reqhelme.client.RequestResult;
 import io.github.reqhelme.client.auth.AuthProvider;
@@ -43,6 +44,7 @@ import io.github.reqhelme.core.DeadlineScheduler;
 import io.github.reqhelme.core.ExecutionContext;
 import io.github.reqhelme.core.ExecutionPhase;
 import io.github.reqhelme.core.Registration;
+import io.github.reqhelme.core.RequestPriority;
 import io.github.reqhelme.core.RemoteOutcome;
 import io.github.reqhelme.core.exception.AdmissionRejectedException;
 import io.github.reqhelme.core.exception.ConversionException;
@@ -123,6 +125,9 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
     private boolean idempotent;
     private Duration recoveryBudget;
     private RequestScope scope;
+    private HedgePolicy requestHedge;
+    private boolean noHedge;
+    private RequestPriority priority = RequestPriority.NORMAL;
 
     DefaultRequestSpec(ClientConfig config, HttpMethod method) {
         this.config = config;
@@ -350,6 +355,26 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
     }
 
     @Override
+    public ReqHelmeClient.RequestBodySpec hedge(HedgePolicy policy) {
+        this.requestHedge = Objects.requireNonNull(policy, "policy");
+        this.noHedge = false;
+        return this;
+    }
+
+    @Override
+    public ReqHelmeClient.RequestBodySpec priority(RequestPriority priority) {
+        this.priority = Objects.requireNonNull(priority, "priority");
+        return this;
+    }
+
+    @Override
+    public ReqHelmeClient.RequestBodySpec noHedge() {
+        this.noHedge = true;
+        this.requestHedge = null;
+        return this;
+    }
+
+    @Override
     public ReqHelmeClient.RequestBodySpec idempotencyKey(String key) {
         Objects.requireNonNull(key, "key");
         if (key.isBlank() || key.chars().anyMatch(c -> c < 0x20 || c == 0x7f)) {
@@ -520,6 +545,7 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
         scope = RequestScope.current().orElse(null);
         ExecutionContext context = ExecutionContext.start(scoped(newDeadline()), config.listener(),
                 ExecutionPhase.ADMISSION);
+        context.priority(priority);
         context.armWatchdog(DeadlineScheduler.shared());
         Registration scopeLink = linkScope(context);
         try {
@@ -554,6 +580,7 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
         scope = RequestScope.current().orElse(null);
         ExecutionContext context = ExecutionContext.start(scoped(newDeadline()), config.listener(),
                 ExecutionPhase.QUEUED);
+        context.priority(priority);
         ReqHelmeFuture<T> future = new ReqHelmeFuture<>(context);
         // The caller is completed at the deadline even if the worker is stuck in user code.
         // Handlers are user code, so they run on a virtual thread rather than the shared deadline timer.
@@ -1036,9 +1063,12 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
             }
             AuthProvider auth = effectiveAuth(request.uri());
             RetryPolicy retry = requestRetry != null ? requestRetry : config.retryPolicy();
-            ResponseCaching.Network network = ctx -> Attempts.execute(request, ctx, retry, config.retryBudget(),
+            HedgePolicy hedge = effectiveHedge(request);
+            Hedging.Leg attempts = ctx -> Attempts.execute(request, ctx, retry, config.retryBudget(),
                     idempotent, config.breakers(), config.rateLimiter(), auth,
                     sent -> sendFollowingRedirects(ctx, sent));
+            ResponseCaching.Network network = hedge == null ? attempts::send
+                    : ctx -> Hedging.execute(ctx, hedge, config.hedgeBudgets().forPolicy(hedge), attempts);
             if (!cacheSettings.active()) {
                 return network.send(context);
             }
@@ -1060,12 +1090,33 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
             if (!request.body().repeatable() && !nonRepeatableSent.compareAndSet(false, true)) {
                 throw new IllegalStateException("A non-repeatable request body cannot be sent more than once");
             }
-            ClientResponse response = transport.execute(request, ctx);
+            OriginLimits origins = config.originLimits();
+            ClientResponse response = origins == null ? transport.execute(request, ctx)
+                    : origins.send(request.uri(), ctx, () -> transport.execute(request, ctx));
             if (config.bufferPredicate() != null && config.bufferPredicate().test(request.uri(), request.method())) {
                 return BufferedClientResponse.buffer(response);
             }
             return response;
         }
+    }
+
+    private HedgePolicy effectiveHedge(ClientRequest request) {
+        if (noHedge) {
+            return null;
+        }
+        HedgePolicy policy = requestHedge != null ? requestHedge : config.hedgePolicy();
+        if (policy == null) {
+            return null;
+        }
+        boolean replaySafe = idempotent || request.method().isIdempotent()
+                || request.headers().contains(HttpHeaders.IDEMPOTENCY_KEY);
+        if (replaySafe && request.body().repeatable()) {
+            return policy;
+        }
+        if (requestHedge != null) {
+            throw new ReqHelmeConfigurationException("hedge() needs a replay-safe request with a repeatable body");
+        }
+        return null;
     }
 
     private void applyStatusHandlers(List<StatusHandler> requestHandlers, ClientRequest request,

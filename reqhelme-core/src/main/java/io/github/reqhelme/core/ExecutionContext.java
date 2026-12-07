@@ -48,6 +48,7 @@ public final class ExecutionContext {
     private volatile int responseStatus = -1;
     private volatile Registration watchdog = Registration.NOOP;
     private volatile Deadline attemptDeadline;
+    private volatile RequestPriority priority = RequestPriority.NORMAL;
 
     private ExecutionContext(Deadline deadline, LifecycleListener listener, ExecutionPhase initialPhase) {
         this.requestId = ID_PREFIX + Long.toString(ID_SEQUENCE.incrementAndGet(), 36);
@@ -91,6 +92,15 @@ public final class ExecutionContext {
 
     public String requestId() {
         return requestId;
+    }
+
+    /** Admission priority used by limiters while this request waits for a permit. */
+    public RequestPriority priority() {
+        return priority;
+    }
+
+    public void priority(RequestPriority priority) {
+        this.priority = Objects.requireNonNull(priority, "priority");
     }
 
     public Deadline deadline() {

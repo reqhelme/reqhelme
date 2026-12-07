@@ -9,6 +9,7 @@ import io.github.reqhelme.client.context.ContextPropagator;
 import io.github.reqhelme.client.observe.RequestObserver;
 import io.github.reqhelme.client.resilience.RateLimiter;
 import io.github.reqhelme.client.resilience.RetryBudget;
+import io.github.reqhelme.client.resilience.HedgePolicy;
 import io.github.reqhelme.client.resilience.RetryPolicy;
 import io.github.reqhelme.client.convert.ConverterRegistry;
 import io.github.reqhelme.client.error.ExceptionHandlers;
@@ -64,6 +65,9 @@ record ClientConfig(
         AuthBinding auth,
         ResponseCache responseCache,
         Deduplicator deduplicator,
+        HedgePolicy hedgePolicy,
+        Hedging.Budgets hedgeBudgets,
+        OriginLimits originLimits,
         LifecycleListener listener,
         MonotonicClock clock,
         DefaultClientBuilder source) {

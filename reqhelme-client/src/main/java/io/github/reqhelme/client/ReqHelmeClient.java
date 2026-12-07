@@ -19,7 +19,9 @@ import io.github.reqhelme.client.http.StreamingBody;
 import io.github.reqhelme.client.interceptor.ClientInterceptor;
 import io.github.reqhelme.client.observe.LoggingOptions;
 import io.github.reqhelme.client.observe.RequestObserver;
+import io.github.reqhelme.client.resilience.AdaptiveConcurrencyPolicy;
 import io.github.reqhelme.client.resilience.CircuitBreakerPolicy;
+import io.github.reqhelme.client.resilience.HedgePolicy;
 import io.github.reqhelme.client.resilience.RateLimitPolicy;
 import io.github.reqhelme.client.resilience.RetryPolicy;
 import io.github.reqhelme.client.interceptor.ClientRequestInitializer;
@@ -32,6 +34,7 @@ import io.github.reqhelme.client.uri.UriBuilder;
 import io.github.reqhelme.client.uri.UriBuilderFactory;
 import io.github.reqhelme.core.ConcurrencyLimiter;
 import io.github.reqhelme.core.MonotonicClock;
+import io.github.reqhelme.core.RequestPriority;
 import io.github.reqhelme.core.event.LifecycleListener;
 
 import javax.net.ssl.SSLContext;
@@ -269,6 +272,21 @@ public interface ReqHelmeClient extends AutoCloseable {
         /** Client-side rate limit for all attempts of this client; {@code null} disables it. */
         Builder rateLimit(RateLimitPolicy policy);
 
+        /** Hedges replay-safe requests by default (off unless set); see {@link HedgePolicy}. */
+        Builder hedging(HedgePolicy policy);
+
+        /**
+         * Lets the client's concurrency limit adapt to the downstream service (off unless set);
+         * replaces {@code maxConcurrentRequests}. See {@link AdaptiveConcurrencyPolicy}.
+         */
+        Builder adaptiveConcurrency(AdaptiveConcurrencyPolicy policy);
+
+        /**
+         * Limits concurrent sends per origin ({@code scheme://host:port}), counted per physical send
+         * including retries and redirects (off unless set). Waiting uses {@code maxQueuedRequests}.
+         */
+        Builder maxConcurrentRequestsPerOrigin(int max);
+
         /**
          * Authenticates requests to the base URL's origin only. Requests to any other host (for
          * example absolute URLs to third parties) are sent without these credentials.
@@ -385,6 +403,21 @@ public interface ReqHelmeClient extends AutoCloseable {
 
         /** Retry policy for this request only. */
         S retry(RetryPolicy policy);
+
+        /**
+         * Hedges this request (see {@link HedgePolicy}). Fails at execution if the request is not
+         * replay-safe or its body is not repeatable.
+         */
+        S hedge(HedgePolicy policy);
+
+        /** Turns off the client's default hedging for this request. */
+        S noHedge();
+
+        /**
+         * Local admission priority while waiting for a client, group or origin permit (default
+         * {@code NORMAL}). Has no effect on the server.
+         */
+        S priority(RequestPriority priority);
 
         /**
          * Declares this request safe to replay even though its method is not idempotent (for example

@@ -40,7 +40,7 @@ Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
 | R10 | Lifecycle events, formats, masking, Micrometer/OTel | 5 | W: summaries, formats, redaction, Micrometer, Observation (tracing via Micrometer Tracing/OTel bridge); P: sampling, direct OTel without Micrometer | ADR-0009 |
 | R11 | Dashboard at `/reqhelme` (path `reqhelme.dashboard.path`, off by default, read-only, no ReqHelme auth; supersedes `/http-requests-info` per `DASHBOARD_PROMPT.md`, no alias) | 10 | W | architecture.md "Dashboard endpoints" |
 | R12 | Mocking, OpenAPI, JUnit | 9 | W: in-memory MockHttp (stubs, sequences, delays, trickle, faults, verification, fail closed), OpenAPI 3 / Swagger 2 examples + generated responses + request validation, local-only $refs; P: embedded HTTP server mode, JUnit/Spring test annotations, response schema validation | README "Testing" |
-| R13 | Streaming (SSE/NDJSON), routing, governance | 13 | P (streaming upload W) | |
+| R13 | Streaming (SSE/NDJSON), routing, governance | 13 | W: SSE/NDJSON streams with first-event/idle/size limits, load balancing, hedging, shadow traffic; P: WebSocket, runtime policy updates | ADR-0017 |
 | R14 | AI ecosystem | 14–15 | P | |
 | R15.1 | RestClient parity | 2, 5 | partial W | `restclient-parity.md` |
 | R15.2 | Pluggable converters, directional/per-request mappers | 2 | W | ADR-0004, `reqhelme-jackson` |

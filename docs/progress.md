@@ -1,5 +1,20 @@
 # Progress
 
+## 2026-12-07 — Batch 12: Phase 13 streaming, routing and admission
+
+```text
+Phase / status: IN PROGRESS. Written, not yet built (batches 10-11 also unbuilt).
+Covered: EventStream/ServerSentEvents/NdJson with StreamLimits (first-event, idle, size), new
+         TimeoutKind STREAM_FIRST_EVENT/STREAM_IDLE; LoadBalancer (weights, tiers, strategies, passive
+         ejection, NOT_SENT failover, discovery allowlist); hedging with child contexts and budget;
+         ShadowTraffic; ConcurrencyLimiter rewrite (priority queues with aging, runtime limit);
+         RequestPriority on requests; per-origin limits; adaptive concurrency (AIMD + latency gradient).
+Not covered: WebSocket, runtime policy updates, transport spike measurements.
+Next: OkHttp transport module and benchmark harness, then the owner's extra list (revalidation, cache
+      adapters, embedded mock server, test annotations, dashboard tests/WebFlux, sampling), then Phase 6/7
+      leftovers and Phase 16.
+```
+
 ## 2026-12-07 — Batch 11: Phase 12 remote operations and idempotency
 
 ```text

@@ -13,5 +13,9 @@ public enum TimeoutKind {
     /** Waiting for an executor to start the work. */
     EXECUTOR_QUEUE,
     /** One attempt waited too long for response headers; the logical request may still be retried. */
-    ATTEMPT
+    ATTEMPT,
+    /** A stream delivered no first event or line in time. */
+    STREAM_FIRST_EVENT,
+    /** A stream went quiet between events or lines for too long. */
+    STREAM_IDLE
 }
