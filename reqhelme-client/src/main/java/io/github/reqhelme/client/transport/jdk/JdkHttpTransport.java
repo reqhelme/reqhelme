@@ -68,6 +68,7 @@ public final class JdkHttpTransport implements HttpTransport {
 
     /** Headers the JDK client manages itself. Content-Length is derived from the body. */
     private static final Set<String> RESTRICTED = Set.of("connection", "content-length", "expect", "host", "upgrade");
+    private static final String CLEARTEXT_SCHEME = "http";
 
     private static final TransportCapabilities CAPABILITIES =
             new TransportCapabilities("jdk-httpclient", true, true, false, false, false);
@@ -167,6 +168,10 @@ public final class JdkHttpTransport implements HttpTransport {
         }
         context.checkActive();
         HttpRequest.Builder builder = HttpRequest.newBuilder(request.uri()).expectContinue(false);
+        if (CLEARTEXT_SCHEME.equalsIgnoreCase(request.uri().getScheme())) {
+            // HTTP/2 only over TLS: a cleartext h2c upgrade attempt can hold back streamed responses.
+            builder.version(HttpClient.Version.HTTP_1_1);
+        }
         request.headers().forEach((name, values) -> {
             String lower = name.toLowerCase(Locale.ROOT);
             if (RESTRICTED.contains(lower)) {

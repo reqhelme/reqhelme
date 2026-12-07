@@ -75,7 +75,7 @@
     </modules>
 
     <properties>
-        <java.release>25</java.release>
+        <java.release>21</java.release>
         <maven.compiler.release>${java.release}</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
@@ -303,8 +303,8 @@
                         <configuration>
                             <rules>
                                 <requireJavaVersion>
-                                    <version>[25,)</version>
-                                    <message>ReqHelme requires JDK 25 or newer to build.</message>
+                                    <version>[21,)</version>
+                                    <message>ReqHelme requires JDK 21 or newer to build.</message>
                                 </requireJavaVersion>
                                 <requireMavenVersion>
                                     <version>[3.9,)</version>

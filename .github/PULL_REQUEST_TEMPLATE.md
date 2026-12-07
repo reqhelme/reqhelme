@@ -9,6 +9,6 @@
 ## Checklist
 
 - [ ] Commits are signed off (`git commit -s`)
-- [ ] `./mvnw verify` passes on JDK 25
+- [ ] `./mvnw verify` passes on JDK 21 and 25
 - [ ] Docs updated if behavior, configuration or defaults changed
 - [ ] No secrets, credentials or real external endpoints in code or tests

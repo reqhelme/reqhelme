@@ -42,9 +42,9 @@ import java.util.concurrent.atomic.AtomicLong;
  * cancelled with it. Async requests capture the scope at submission, so work handed to other
  * threads keeps the scope's limits.
  *
- * <p>The scope is bound with a {@link ScopedValue}: it is visible to the thread running the body and
- * to {@link Parallel}, {@link Sequence} and {@link OrderedExecutor} tasks started from it, not to
- * threads the body starts on its own. Plain Java code inside the body is not interrupted at the
+ * <p>The scope is bound to the thread running the body and is visible to {@link Parallel},
+ * {@link Sequence} and {@link OrderedExecutor} tasks started from it, not to threads the body
+ * starts on its own. Plain Java code inside the body is not interrupted at the
  * deadline; call {@link #checkActive()} between non-HTTP steps if they can take long.
  *
  * <p>Instances are thread-safe. Scope headers may not carry credentials ({@code Authorization},
@@ -53,7 +53,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class RequestScope {
 
-    private static final ScopedValue<RequestScope> CURRENT = ScopedValue.newInstance();
+    private static final ThreadLocal<RequestScope> CURRENT = new ThreadLocal<>();
     private static final AtomicLong IDS = new AtomicLong();
     private static final String ID_PREFIX = "scope-";
 
@@ -78,7 +78,7 @@ public final class RequestScope {
 
     /** The scope bound to the current thread, if any. */
     public static Optional<RequestScope> current() {
-        return CURRENT.isBound() ? Optional.of(CURRENT.get()) : Optional.empty();
+        return Optional.ofNullable(CURRENT.get());
     }
 
     public static Builder builder() {
@@ -86,7 +86,7 @@ public final class RequestScope {
     }
 
     /** Shorthand for {@code builder().timeout(timeout).call(body)}. */
-    public static <T, X extends Throwable> T call(Duration timeout, ScopedValue.CallableOp<? extends T, X> body) throws X {
+    public static <T, X extends Throwable> T call(Duration timeout, ScopeBody<? extends T, X> body) throws X {
         return builder().timeout(timeout).call(body);
     }
 
@@ -180,7 +180,7 @@ public final class RequestScope {
 
     /** Opens a child of the current scope (or a root scope) with the given limits. */
     static RequestScope open(Duration timeout, HttpHeaders extraHeaders, Map<String, Object> extraAttributes) {
-        RequestScope parent = CURRENT.isBound() ? CURRENT.get() : null;
+        RequestScope parent = CURRENT.get();
         Deadline own = timeout == null ? Deadline.none() : Deadline.after(timeout);
         Deadline deadline = parent == null ? own : own.earliest(parent.deadlineOn(own.clock()));
         HttpHeaders headers = parent == null ? new HttpHeaders() : parent.headers.copy();
@@ -210,13 +210,33 @@ public final class RequestScope {
      * Runs {@code body} with this scope as the current one, typically on another thread that should
      * keep the scope's deadline and cancellation (capture the scope with {@link #current()} first).
      */
-    public <T, X extends Throwable> T within(ScopedValue.CallableOp<? extends T, X> body) throws X {
-        return ScopedValue.where(CURRENT, this).call(body);
+    public <T, X extends Throwable> T within(ScopeBody<? extends T, X> body) throws X {
+        RequestScope previous = CURRENT.get();
+        CURRENT.set(this);
+        try {
+            return body.call();
+        } finally {
+            restore(previous);
+        }
     }
 
-    /** Runnable variant of {@link #within(ScopedValue.CallableOp)}. */
+    /** Runnable variant of {@link #within(ScopeBody)}. */
     public void within(Runnable body) {
-        ScopedValue.where(CURRENT, this).run(body);
+        RequestScope previous = CURRENT.get();
+        CURRENT.set(this);
+        try {
+            body.run();
+        } finally {
+            restore(previous);
+        }
+    }
+
+    private static void restore(RequestScope previous) {
+        if (previous == null) {
+            CURRENT.remove();
+        } else {
+            CURRENT.set(previous);
+        }
     }
 
     @Override
@@ -262,7 +282,7 @@ public final class RequestScope {
         }
 
         /** Runs {@code body} inside a new scope and returns its result. */
-        public <T, X extends Throwable> T call(ScopedValue.CallableOp<? extends T, X> body) throws X {
+        public <T, X extends Throwable> T call(ScopeBody<? extends T, X> body) throws X {
             Objects.requireNonNull(body, "body");
             RequestScope scope = open(timeout, headers, attributes);
             try {

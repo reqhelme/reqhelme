@@ -39,7 +39,7 @@ a pull request requires. The release process is in [docs/RELEASING.md](docs/RELE
 
 ## Before opening a pull request
 
-- **Build and tests pass:** `./mvnw verify` with JDK 25.
+- **Build and tests pass:** `./mvnw verify` with JDK 21 or newer.
 - **Tests come with behavior changes.** Network behavior is tested against a local loopback
   server, never external services. No real credentials in tests or fixtures.
 - **Keep the invariants**: every wait bounded by the deadline,

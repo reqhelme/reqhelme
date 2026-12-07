@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue.svg"></a>
-  <img alt="Java 25" src="https://img.shields.io/badge/Java-25-orange.svg">
+  <img alt="Java 21+" src="https://img.shields.io/badge/Java-21%2B-orange.svg">
   <img alt="Spring Boot 4" src="https://img.shields.io/badge/Spring%20Boot-4.2-6db33f.svg">
 </p>
 
@@ -54,7 +54,7 @@ Customer customer = client.get()
 
 ## Requirements
 
-- Java 25 or newer
+- Java 21 or newer (tested on 21 and 25)
 - Spring Boot 4.2 for the Spring integration (optional: the client works in any Java application)
 
 ## Installation
@@ -269,7 +269,7 @@ Add `reqhelme-dashboard` and set `reqhelme.dashboard.enabled=true` to get a read
 
 ## Building from source
 
-Requires JDK 25. The Maven wrapper is included.
+Requires JDK 21 or newer. The Maven wrapper is included.
 
 ```bash
 ./mvnw install

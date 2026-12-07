@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 
 /**
@@ -58,6 +59,7 @@ public final class CertificateReloader {
     private final ReloadingKeyManager keyManager;
     private final ReloadingTrustManager trustManager;
     private final SSLContext context;
+    private final ReentrantLock reloadLock = new ReentrantLock();
     private volatile long lastCheckNanos;
     private volatile Exception lastError;
 
@@ -87,7 +89,16 @@ public final class CertificateReloader {
      *
      * @return {@code true} if anything was replaced
      */
-    public synchronized boolean reload() {
+    public boolean reload() {
+        reloadLock.lock();
+        try {
+            return reloadLocked();
+        } finally {
+            reloadLock.unlock();
+        }
+    }
+
+    private boolean reloadLocked() {
         lastCheckNanos = System.nanoTime();
         boolean changed = false;
         try {

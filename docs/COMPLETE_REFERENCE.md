@@ -94,7 +94,7 @@ The API mirrors Spring Framework 7 `RestClient`. Underneath it does not use `Res
   Spring support is a separate module, and Spring Security is never a dependency (enforced at
   build time).
 
-Supported: Java 25, Spring Boot 4.2 / Spring Framework 7.1, Jackson 3.1, Micrometer 1.18.
+Supported: Java 21 and newer (built and tested on 21 and 25), Spring Boot 4.2 / Spring Framework 7.1, Jackson 3.1, Micrometer 1.18.
 
 ### Modules
 
@@ -250,7 +250,7 @@ ReqHelmeClient d = c.mutate().timeout(Duration.ofSeconds(1)).build();   // a new
 | `readInactivityTimeout(Duration)` | 15 s | Maximum gap between body chunks |
 | `ssl(UnaryOperator<TlsSettings>)`, `sslContext(SSLContext)` | JDK defaults, verification on | [TLS](#tls-proxies-and-certificates) |
 | `proxy(ProxySettings)` | JVM proxy settings | |
-| `http2(boolean)` | `true` (HTTP/2 with HTTP/1.1 fallback) | |
+| `http2(boolean)` | `true` (HTTP/2 with HTTP/1.1 fallback) | HTTPS only; plain `http://` always uses HTTP/1.1 |
 | `maxResponseBodySize(long)` | unlimited | Larger bodies fail with `ResponseTooLargeException` |
 | `transportOptions(TransportOptions)` | | All transport settings at once |
 | `redirects(RedirectPolicy)` | `RedirectPolicy.NONE` | |
@@ -1487,7 +1487,7 @@ startup; changing them requires a restart.
 | `max-concurrent-requests` | Integer | 100 | Positive |
 | `max-queued-requests` | Integer | 1000 | 0 rejects immediately when full |
 | `max-concurrent-requests-per-origin` | Integer | off | |
-| `http2` | Boolean | true | |
+| `http2` | Boolean | true | HTTPS only; plain `http://` uses HTTP/1.1 |
 | `max-response-body-size` | DataSize | unlimited | |
 | `headers.<name>` | String | none | Credential headers (`Authorization`, `Cookie`, `Proxy-Authorization`) only per client |
 | `json-mapper` | bean name | application `JsonMapper` | |

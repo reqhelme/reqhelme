@@ -73,7 +73,7 @@ Release checks (both `release` and `release-dry-run`, Maven Enforcer `release-ch
 - every reactor module has the same version;
 - description, URL and SCM metadata are present.
 
-Always active: JDK 25 or newer, Maven 3.9 or newer, dependency convergence, no Spring Security.
+Always active: JDK 21 or newer, Maven 3.9 or newer, dependency convergence, no Spring Security.
 
 Plugins: central-publishing-maven-plugin 0.12.0, maven-gpg-plugin 3.2.8, maven-source-plugin 3.3.1,
 maven-javadoc-plugin 3.12.0, cyclonedx-maven-plugin 2.9.3, maven-enforcer-plugin 3.6.2,
@@ -223,7 +223,7 @@ Uploading to `keys.openpgp.org` as well is optional (that server asks you to con
 
 ### 5. IntelliJ IDEA
 
-1. **Project SDK**: *File → Project Structure → Project → SDK* = a JDK 25. *Language level* = 25.
+1. **Project SDK**: *File → Project Structure → Project → SDK* = a JDK 21 or newer (25 recommended). *Language level* = 21.
 2. **Maven**: *Settings → Build, Execution, Deployment → Build Tools → Maven*:
    - *Maven home path* = **Use Maven wrapper**.
    - *User settings file* = `%USERPROFILE%\.m2\settings.xml` (the default; override only if yours
@@ -231,7 +231,7 @@ Uploading to `keys.openpgp.org` as well is optional (that server asks you to con
 3. **Importer JDK**: *Maven → Importing → JDK for importer* = Project JDK (25).
 4. **Runner JRE**: *Maven → Runner → JRE* = Use Project JDK (25). The project SDK and the runner JRE
    are separate settings; check both. If the runner uses an older JDK, the build stops at the
-   enforcer with *ReqHelme requires JDK 25 or newer to build.*
+   enforcer with *ReqHelme requires JDK 21 or newer to build.*
 5. **Environment variables**: if you use `CENTRAL_USERNAME`/`CENTRAL_PASSWORD`, IntelliJ only sees
    them after a full restart. *Maven → Runner → Environment variables* must stay empty of secrets.
 6. **GPG**: IntelliJ only sees a newly installed `gpg` on `PATH` after a restart. The pinentry
@@ -516,7 +516,7 @@ Consumers who want them add:
 | 401/403 on upload | Token revoked or mistyped; server id must be `central`; variables visible to the IDE (restart). |
 | Credentials not picked up | IntelliJ uses the expected user settings file (*Maven → User settings file*). |
 | Namespace not allowed | `io.github.reqhelme` shows **Verified** in the Portal, and the token belongs to that account. |
-| *ReqHelme requires JDK 25 or newer* | Maven runner JRE in IntelliJ, or `JAVA_HOME` for the terminal. |
+| *ReqHelme requires JDK 21 or newer* | Maven runner JRE in IntelliJ, or `JAVA_HOME` for the terminal. |
 | Maven version rejected | Run through the wrapper (`.\mvnw.cmd`, or IntelliJ *Use Maven wrapper*). |
 | *A release cannot have a SNAPSHOT version* | Set the release version first; snapshots use `-Psnapshot`. |
 | *All ReqHelme modules must share one version* | Re-run `versions:set`; check the BOM and local benchmarks. |

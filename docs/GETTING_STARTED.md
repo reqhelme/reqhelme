@@ -1,6 +1,6 @@
 # Getting started with ReqHelme
 
-ReqHelme is an HTTP client library for Java 25 and Spring Boot 4. It feels like Spring's
+ReqHelme is an HTTP client library for Java 21+ and Spring Boot 4. It feels like Spring's
 `RestClient` and adds what production integrations need: a hard deadline on every request,
 safe retries, authentication with token renewal, cached fallbacks, request orchestration,
 streaming and readable diagnostics.
@@ -40,7 +40,7 @@ ReqHelme handles these by default or with one line:
 | Downstream is slow | Fallback to the last good GET response, circuit breaker, rate limiter, hedging |
 | Hard to see what happened | One readable log line per request, timings per phase, a built-in dashboard |
 
-It runs on **Java 25**, with **Spring Boot 4.2** for the Spring integration. The core works in any
+It runs on **Java 21 or newer**, with **Spring Boot 4.2** for the Spring integration. The core works in any
 Java application without Spring.
 
 ## 2. Installation
