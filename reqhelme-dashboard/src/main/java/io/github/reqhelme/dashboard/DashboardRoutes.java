@@ -14,6 +14,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /** Read-only routes under the dashboard base path. Everything is GET; nothing changes state. */
@@ -25,18 +26,18 @@ final class DashboardRoutes {
     static final String API_CONFIG = "/api/config";
 
     private static final String PAGE_RESOURCE = "/io/github/reqhelme/dashboard/index.html";
-    private static final String PARAM_PAGE = "page";
-    private static final String PARAM_SIZE = "size";
-    private static final String PARAM_OUTCOME = "outcome";
-    private static final String PARAM_CLIENT = "client";
-    private static final String PATH_ID = "id";
-    private static final int DEFAULT_PAGE_SIZE = 50;
-    private static final int MAX_PAGE_SIZE = 200;
-    private static final String SECURITY_HEADER_CSP = "Content-Security-Policy";
-    private static final String CSP = "default-src 'self'; script-src 'unsafe-inline' 'self'; "
+    static final String PARAM_PAGE = "page";
+    static final String PARAM_SIZE = "size";
+    static final String PARAM_OUTCOME = "outcome";
+    static final String PARAM_CLIENT = "client";
+    static final String PATH_ID = "id";
+    static final int DEFAULT_PAGE_SIZE = 50;
+    static final int MAX_PAGE_SIZE = 200;
+    static final String SECURITY_HEADER_CSP = "Content-Security-Policy";
+    static final String CSP = "default-src 'self'; script-src 'unsafe-inline' 'self'; "
             + "style-src 'unsafe-inline' 'self'; connect-src 'self'; frame-ancestors 'none'";
-    private static final String NO_SNIFF_HEADER = "X-Content-Type-Options";
-    private static final String NO_SNIFF = "nosniff";
+    static final String NO_SNIFF_HEADER = "X-Content-Type-Options";
+    static final String NO_SNIFF = "nosniff";
 
     private DashboardRoutes() {
     }
@@ -57,24 +58,32 @@ final class DashboardRoutes {
     }
 
     private static ServerResponse requests(ServerRequest request, DiagnosticsRecorder recorder) {
-        int page = Math.max(0, intParam(request, PARAM_PAGE, 0));
-        int size = Math.clamp(intParam(request, PARAM_SIZE, DEFAULT_PAGE_SIZE), 1, MAX_PAGE_SIZE);
+        return json(requestsJson(recorder, name -> request.param(name).orElse(null)));
+    }
+
+    /** The paginated, filtered request list; shared with the WebFlux routes. */
+    static String requestsJson(DiagnosticsRecorder recorder, Function<String, String> params) {
+        int page = Math.max(0, intParam(params.apply(PARAM_PAGE), 0));
+        int size = Math.clamp(intParam(params.apply(PARAM_SIZE), DEFAULT_PAGE_SIZE), 1, MAX_PAGE_SIZE);
         Predicate<RequestSummary> filter = summary -> true;
-        String outcome = request.param(PARAM_OUTCOME).orElse(null);
+        String outcome = params.apply(PARAM_OUTCOME);
         if (outcome != null) {
             String wanted = outcome.toUpperCase(Locale.ROOT);
             filter = filter.and(summary -> summary.outcome().name().equals(wanted));
         }
-        String client = request.param(PARAM_CLIENT).orElse(null);
+        String client = params.apply(PARAM_CLIENT);
         if (client != null) {
             filter = filter.and(summary -> client.equals(summary.clientName()));
         }
-        return json(DashboardJson.requests(recorder.requests(page, size, filter), page, size));
+        return DashboardJson.requests(recorder.requests(page, size, filter), page, size);
     }
 
-    private static int intParam(ServerRequest request, String name, int fallback) {
+    private static int intParam(String value, int fallback) {
+        if (value == null) {
+            return fallback;
+        }
         try {
-            return request.param(name).map(Integer::parseInt).orElse(fallback);
+            return Integer.parseInt(value);
         } catch (NumberFormatException e) {
             return fallback;
         }
@@ -90,7 +99,7 @@ final class DashboardRoutes {
                 .header(SECURITY_HEADER_CSP, CSP).header(NO_SNIFF_HEADER, NO_SNIFF).body(page);
     }
 
-    private static String loadPage() {
+    static String loadPage() {
         try (InputStream in = DashboardRoutes.class.getResourceAsStream(PAGE_RESOURCE)) {
             if (in == null) {
                 throw new IllegalStateException("Dashboard page resource is missing");

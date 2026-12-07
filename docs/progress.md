@@ -11,7 +11,8 @@ Covered: conditional revalidation (ETag / Last-Modified, 304 refresh, source REV
          MockServer (stubs served on loopback sockets, 501 + recording for unmatched, wire faults,
          delays and trickle), @ReqHelmeMockTest / MockHttpExtension (per-test MockHttp and MockServer
          parameters, fails on unmatched requests).
-Next: dashboard tests and WebFlux variant, sampling.
+         Dashboard on WebFlux (shared JSON/headers), startup-warning, context-path and reactive tests.
+Next: sampling.
 ```
 
 ## 2026-12-07 — Batch 12: Phase 13 streaming, routing and admission

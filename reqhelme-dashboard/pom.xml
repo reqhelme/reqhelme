@@ -13,7 +13,7 @@
     <artifactId>reqhelme-dashboard</artifactId>
     <name>ReqHelme Dashboard</name>
     <description>
-        Optional read-only diagnostics page and JSON API for Spring MVC applications, served at /reqhelme
+        Optional read-only diagnostics page and JSON API for Spring MVC and WebFlux applications, served at /reqhelme
         when reqhelme.dashboard.enabled=true. No authentication is added: restrict access at the network level.
     </description>
 
@@ -38,6 +38,11 @@
         <dependency>
             <groupId>org.springframework</groupId>
             <artifactId>spring-webmvc</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-webflux</artifactId>
             <optional>true</optional>
         </dependency>
         <dependency>

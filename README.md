@@ -93,7 +93,7 @@ The application's Jackson `JsonMapper` is reused automatically.
 | `reqhelme-openapi` | Mocks from OpenAPI/Swagger documents with request validation | test, jackson (YAML) |
 | `reqhelme-spring-boot-autoconfigure` | Properties, injectable builder, customizers, named clients | client, Spring Boot |
 | `reqhelme-spring-boot-starter` | One dependency for Boot apps | all of the above |
-| `reqhelme-dashboard` | Optional read-only diagnostics page at `/reqhelme` (Spring MVC) | autoconfigure, spring-webmvc |
+| `reqhelme-dashboard` | Optional read-only diagnostics page at `/reqhelme` (Spring MVC or WebFlux) | autoconfigure |
 | `reqhelme-bom` | Version alignment | — |
 
 Orchestration, remote operations, streaming and AI modules are planned; see
