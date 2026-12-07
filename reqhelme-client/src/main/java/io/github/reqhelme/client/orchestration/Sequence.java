@@ -1,6 +1,9 @@
 package io.github.reqhelme.client.orchestration;
 
+import io.github.reqhelme.client.context.ContextPropagator;
+
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -107,11 +110,20 @@ public final class Sequence<T> {
     }
 
     public CompletableFuture<T> executeAsync(Duration timeout, Executor executor) {
+        return executeAsync(timeout, executor, List.of());
+    }
+
+    /**
+     * Runs the chain on {@code executor}, with the caller's context (MDC, ThreadLocals) captured by
+     * {@code propagators} now and restored on the worker thread for every step.
+     */
+    public CompletableFuture<T> executeAsync(Duration timeout, Executor executor, List<ContextPropagator> propagators) {
         Objects.requireNonNull(executor, "executor");
+        Objects.requireNonNull(propagators, "propagators");
         RequestScope scope = RequestScope.open(timeout, Orchestration.NO_HEADERS, Orchestration.NO_ATTRIBUTES);
         ScopedFuture<T> future = new ScopedFuture<>(scope);
         try {
-            executor.execute(() -> {
+            executor.execute(Orchestration.propagating(List.copyOf(propagators), () -> {
                 try {
                     future.complete(scope.within(() -> runSteps(scope)));
                 } catch (Throwable t) {
@@ -119,7 +131,7 @@ public final class Sequence<T> {
                 } finally {
                     scope.close();
                 }
-            });
+            }));
         } catch (RejectedExecutionException e) {
             scope.close();
             future.completeExceptionally(e);

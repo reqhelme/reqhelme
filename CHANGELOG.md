@@ -20,7 +20,21 @@ until 1.0.0 the public API may change between minor versions.
 - Release infrastructure for Maven Central: `release`, `release-dry-run` and `snapshot` profiles,
   release checks, IntelliJ run configurations and `docs/RELEASING.md`. Nothing is published yet.
 
+- `HeaderProvider` for per-request headers from any context store, restricted by destination host.
+- Named clients can `extend` other clients; properties can reference transport, header provider,
+  interceptor, observer and exception handler beans.
+- Exception mappers see the attempt count; a higher-precedence `@ReqHelmeAdvice` replaces a shared
+  library's handlers.
+- Test support: verification filters, `RecordingObserver`, `MockResponse.oauth2Token`, and a
+  `transport` property to put a `MockHttp` behind Spring-managed clients.
+- `Sequence.executeAsync` with context propagators.
+
 ### Changed
+
+- Minimum Java version lowered from 25 to 21. `RequestScope` methods take a `ScopeBody` instead of
+  `ScopedValue.CallableOp`.
+- Plain `http://` requests use HTTP/1.1; HTTP/2 is used over TLS only.
+- A duplicate request-level exception handler fails when it is added.
 
 - Publishing is done locally by the maintainer; the GitHub Actions release workflow was removed.
 - Maven group id and Java root package are `io.github.reqhelme`.

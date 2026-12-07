@@ -1,5 +1,6 @@
 package io.github.reqhelme.client;
 
+import io.github.reqhelme.client.context.ContextPropagator;
 import io.github.reqhelme.client.orchestration.OrderedExecutor;
 import io.github.reqhelme.client.orchestration.Parallel;
 import io.github.reqhelme.client.orchestration.ParallelFailureException;
@@ -24,6 +25,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -345,5 +347,20 @@ class OrchestrationTest {
         }
         assertThat(executor.activeKeys()).isZero();
         assertThat(executor.queuedTasks()).isZero();
+    }
+
+    @Test
+    void asyncSequencesRestoreTheCallersContext() throws Exception {
+        ThreadLocal<String> tenant = new ThreadLocal<>();
+        tenant.set("acme");
+        try {
+            CompletableFuture<String> future = Sequence.start(tenant::get)
+                    .then(value -> value + "/" + tenant.get())
+                    .executeAsync(Duration.ofSeconds(5), Executors.newVirtualThreadPerTaskExecutor(),
+                            List.of(ContextPropagator.threadLocal(tenant)));
+            assertThat(future.get(5, TimeUnit.SECONDS)).isEqualTo("acme/acme");
+        } finally {
+            tenant.remove();
+        }
     }
 }

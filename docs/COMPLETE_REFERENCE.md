@@ -533,8 +533,8 @@ builder.contextPropagator(ContextPropagator.ofMap(MDC::getCopyOfContextMap, MDC:
 ```
 
 Context is captured when an async request is submitted and restored around the work on the worker
-thread, then removed. Previous values are restored afterwards. `Parallel` and `OrderedExecutor`
-accept propagators as well. A failing propagator never stops the others from being restored.
+thread, then removed. Previous values are restored afterwards. `Parallel`, `OrderedExecutor` and
+`Sequence.executeAsync(timeout, executor, propagators)` accept propagators as well. A failing propagator never stops the others from being restored.
 
 ### Header providers
 
