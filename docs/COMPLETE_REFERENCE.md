@@ -987,6 +987,36 @@ YAML (per client only; credentials are rejected in `reqhelme.defaults`):
 `auth.oauth2.token-uri|client-id|client-secret|scopes|audience`, `auth.provider` (an
 `AuthProvider` bean name) and `auth.hosts`.
 
+### Sharing tokens between instances
+
+By default each application instance fetches and caches its own token. With many instances, or a
+token endpoint with strict rate limits, they can share one token through a store you already run
+(Redis, Hazelcast, a database):
+
+```java
+SharedTokenStore store = new SpringCacheTokenStore(cacheManager.getCache("tokens"));   // or your own
+AuthProvider auth = Auth.sharedTokens(oauth2Source, store, "orders-client");
+```
+
+```yaml
+reqhelme.clients.orders.auth.oauth2:
+  token-uri: https://login.example.com/oauth/token
+  client-id: ${ORDERS_CLIENT_ID}
+  client-secret: ${ORDERS_CLIENT_SECRET}
+  shared-cache: tokens            # a cache of the application's unique CacheManager
+```
+
+- A stored token is used while more than twice `refreshBefore` (60 s by default) of its lifetime
+  remains; otherwise the instance fetches a new one and stores it for the others.
+- A token rejected with 401 is removed from the store (only if no newer token replaced it) before
+  the request is replayed.
+- Only the access token and its expiry are stored, never refresh tokens or client secrets. The
+  default key is a SHA-256 hash of token URI, client id, scopes and audience
+  (`auth.oauth2.shared-cache-key` overrides it).
+- Instances that fetch at the same moment may each get a token; there is no cross-instance lock.
+- Store failures count as a miss, so an unavailable store never breaks requests.
+- Tokens are bearer credentials: restrict and, where possible, encrypt the store.
+
 ### HMAC request signing
 
 ```java
@@ -1729,6 +1759,8 @@ startup; changing them requires a restart.
 | `auth.bearer-token` | String | none | **Secret**; per client only |
 | `auth.basic.username`, `auth.basic.password` | String | none | **Secret**; per client only |
 | `auth.oauth2.token-uri`, `client-id`, `client-secret`, `scopes`, `audience` | | none | **Secret**; per client only |
+| `auth.oauth2.shared-cache` | cache name | none | Share the token between instances through this Spring cache |
+| `auth.oauth2.shared-cache-key` | String | hash of the credential identity | Key in the shared cache |
 | `auth.hosts` | List | base URL host | Hosts that receive the credentials |
 
 Only one of `auth.provider`, `auth.bearer-token`, `auth.basic` and `auth.oauth2` may be set per

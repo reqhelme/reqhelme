@@ -5,6 +5,7 @@ import io.github.reqhelme.client.auth.Auth;
 import io.github.reqhelme.client.auth.AuthenticationException;
 import io.github.reqhelme.client.auth.JsonTokenEndpoint;
 import io.github.reqhelme.client.auth.OAuth2ClientCredentials;
+import io.github.reqhelme.client.auth.SharedTokenStore;
 import io.github.reqhelme.client.auth.TokenCacheOptions;
 import io.github.reqhelme.client.auth.TokenSource;
 import io.github.reqhelme.core.exception.ReqHelmeConfigurationException;
@@ -16,11 +17,15 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -211,6 +216,64 @@ class AuthTest {
             assertThatThrownBy(() -> client.get().uri("/me").retrieve().body(String.class))
                     .isInstanceOf(AuthenticationException.class)
                     .satisfies(e -> assertThat(e.toString()).doesNotContain("leak").doesNotContain("bad"));
+        }
+    }
+
+    static final class MapTokenStore implements SharedTokenStore {
+        final Map<String, SharedToken> entries = new ConcurrentHashMap<>();
+
+        @Override
+        public Optional<SharedToken> get(String key) {
+            return Optional.ofNullable(entries.get(key));
+        }
+
+        @Override
+        public void put(String key, SharedToken token) {
+            entries.put(key, token);
+        }
+
+        @Override
+        public void remove(String key, String tokenValue) {
+            entries.computeIfPresent(key, (k, token) -> token.value().equals(tokenValue) ? null : token);
+        }
+    }
+
+    @Test
+    void instancesShareOneTokenThroughAStore() {
+        AtomicInteger fetches = new AtomicInteger();
+        TokenSource source = deadline -> AccessToken.of("t" + fetches.incrementAndGet(), Duration.ofMinutes(10));
+        MapTokenStore store = new MapTokenStore();
+        try (ReqHelmeClient first = ReqHelmeClient.builder().baseUrl(api.baseUrl())
+                .auth(Auth.sharedTokens(source, store, "orders-client")).build();
+             ReqHelmeClient second = ReqHelmeClient.builder().baseUrl(api.baseUrl())
+                     .auth(Auth.sharedTokens(source, store, "orders-client")).build()) {
+            assertThat(first.get().uri("/me").retrieve().body(String.class)).isEqualTo("Bearer t1");
+            assertThat(second.get().uri("/me").retrieve().body(String.class)).isEqualTo("Bearer t1");
+        }
+        assertThat(fetches).hasValue(1);
+        assertThat(store.entries.get("orders-client").expiresAt()).isNotNull();
+    }
+
+    @Test
+    void rejectedSharedTokenIsReplacedInTheStore() {
+        MapTokenStore store = new MapTokenStore();
+        store.put("orders-client", new SharedTokenStore.SharedToken("stale", Instant.now().plus(Duration.ofMinutes(10))));
+        TokenSource source = deadline -> AccessToken.of("fresh", Duration.ofMinutes(10));
+        try (ReqHelmeClient client = ReqHelmeClient.builder().baseUrl(api.baseUrl())
+                .auth(Auth.sharedTokens(source, store, "orders-client")).build()) {
+            assertThat(client.get().uri("/me").retrieve().body(String.class)).isEqualTo("Bearer fresh");
+        }
+        assertThat(store.entries.get("orders-client").value()).isEqualTo("fresh");
+    }
+
+    @Test
+    void nearlyExpiredSharedTokensAreNotReused() {
+        MapTokenStore store = new MapTokenStore();
+        store.put("orders-client", new SharedTokenStore.SharedToken("almost-gone", Instant.now().plusSeconds(5)));
+        TokenSource source = deadline -> AccessToken.of("fresh", Duration.ofMinutes(10));
+        try (ReqHelmeClient client = ReqHelmeClient.builder().baseUrl(api.baseUrl())
+                .auth(Auth.sharedTokens(source, store, "orders-client")).build()) {
+            assertThat(client.get().uri("/me").retrieve().body(String.class)).isEqualTo("Bearer fresh");
         }
     }
 }

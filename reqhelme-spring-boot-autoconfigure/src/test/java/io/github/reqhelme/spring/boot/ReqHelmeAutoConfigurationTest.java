@@ -16,6 +16,8 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
@@ -30,6 +32,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -37,7 +40,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ReqHelmeAutoConfigurationTest {
 
     private HttpServer server;
+    private static final String TOKEN_PATH = "/oauth/token";
+
     private final List<Map<String, List<String>>> received = new CopyOnWriteArrayList<>();
+    private final AtomicInteger tokenCalls = new AtomicInteger();
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class, ReqHelmeAutoConfiguration.class));
@@ -48,7 +54,11 @@ class ReqHelmeAutoConfigurationTest {
         server.createContext("/", exchange -> {
             received.add(Map.copyOf(exchange.getRequestHeaders()));
             int status = exchange.getRequestURI().getPath().equals("/missing") ? 404 : 200;
-            byte[] body = "{\"first_name\":\"Ada\"}".getBytes(StandardCharsets.UTF_8);
+            String json = "{\"first_name\":\"Ada\"}";
+            if (exchange.getRequestURI().getPath().equals(TOKEN_PATH)) {
+                json = "{\"access_token\":\"t" + tokenCalls.incrementAndGet() + "\",\"expires_in\":600}";
+            }
+            byte[] body = json.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(status, body.length);
             try (OutputStream out = exchange.getResponseBody()) {
@@ -342,6 +352,34 @@ class ReqHelmeAutoConfigurationTest {
         @Bean
         MockHttp mockHttp() {
             return MockHttp.create();
+        }
+    }
+
+    @Test
+    void clientsShareTokensThroughASpringCache() {
+        runner.withPropertyValues(
+                        "reqhelme.clients.orders.base-url=" + url(),
+                        "reqhelme.clients.orders.auth.oauth2.token-uri=" + url() + TOKEN_PATH,
+                        "reqhelme.clients.orders.auth.oauth2.client-id=app",
+                        "reqhelme.clients.orders.auth.oauth2.client-secret=secret",
+                        "reqhelme.clients.orders.auth.oauth2.shared-cache=tokens",
+                        "reqhelme.clients.billing.extends=orders")
+                .withUserConfiguration(TokenCacheConfiguration.class)
+                .run(context -> {
+                    ReqHelmeClients clients = context.getBean(ReqHelmeClients.class);
+                    clients.get("orders").get().uri("/x").retrieve().body(String.class);
+                    assertThat(lastHeader("Authorization")).isEqualTo("Bearer t1");
+                    clients.get("billing").get().uri("/x").retrieve().body(String.class);
+                    assertThat(lastHeader("Authorization")).isEqualTo("Bearer t1");
+                    assertThat(tokenCalls).hasValue(1);
+                });
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class TokenCacheConfiguration {
+        @Bean
+        CacheManager cacheManager() {
+            return new ConcurrentMapCacheManager("tokens");
         }
     }
 }

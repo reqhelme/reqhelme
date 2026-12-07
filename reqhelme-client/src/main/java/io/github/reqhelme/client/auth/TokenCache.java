@@ -66,10 +66,15 @@ public final class TokenCache implements AuthProvider {
         if (!(rejected.attributes().get(VERSION_ATTRIBUTE) instanceof TokenVersion version) || version.owner() != this) {
             return false;
         }
+        AccessToken dropped = null;
         synchronized (this) {
             if (current != null && current.version() == version.version()) {
+                dropped = current.token();
                 current = null;
             }
+        }
+        if (dropped != null) {
+            source.invalidate(dropped);
         }
         return true;
     }
