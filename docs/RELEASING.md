@@ -448,6 +448,10 @@ git push origin master
 git push origin v1.0.0
 ```
 
+Pushing the tag runs the *GitHub Release* workflow, which creates the GitHub release page with the
+tag's `CHANGELOG.md` section as notes. Pushing `master` with documentation changes republishes the
+documentation site (https://reqhelme.github.io/reqhelme/).
+
 Then start the next development version on the development branch:
 
 ```powershell
