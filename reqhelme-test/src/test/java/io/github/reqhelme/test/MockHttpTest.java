@@ -120,4 +120,21 @@ class MockHttpTest {
                 .singleElement()
                 .satisfies(summary -> assertThat(summary.attempts()).isEqualTo(2));
     }
+
+    @Test
+    void recordedRequestsCarryAttemptsSequenceAndOrder() {
+        mock.on(HttpMethod.POST, "/orders").respond(MockResponse.status(201));
+        mock.on(HttpMethod.GET, "/rates").respond(MockResponse.status(503), MockResponse.text(200, "ok"));
+        try (ReqHelmeClient client = client(ReqHelmeClient.builder().retry(FAST_RETRY))) {
+            client.post().uri("/orders").body("{}").retrieve().toBodilessEntity();
+            client.get().uri("/rates").retrieve().body(String.class);
+        }
+        assertThat(mock.verify(HttpMethod.GET, "/rates").requests())
+                .extracting(RecordedRequest::attempt).containsExactly(1, 2);
+        assertThat(mock.requests()).extracting(RecordedRequest::sequence).containsExactly(1L, 2L, 3L);
+        assertThat(mock.requests().getFirst().receivedAt()).isNotNull();
+        mock.inOrder().verify(HttpMethod.POST, "/orders").verify(HttpMethod.GET, "/rates");
+        assertThatThrownBy(() -> mock.inOrder().verify(HttpMethod.GET, "/rates").verify(HttpMethod.POST, "/orders"))
+                .isInstanceOf(AssertionError.class);
+    }
 }

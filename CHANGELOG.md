@@ -37,6 +37,9 @@ until 1.0.0 the public API may change between minor versions.
   `OperationStore` to resume pending operations after a restart.
 - WebSocket client: `WebSocketConnector` with handshake authentication, connect and idle timeouts,
   message size limits, backpressure and serialized, time-bounded sends.
+- `AuthenticationException.getTokenEndpointStatus()`; recorded mock requests carry attempt,
+  time and sequence; `MockHttp.inOrder()`; `auth.oauth2` clients fetch tokens through the
+  configured `transport`.
 
 ### Changed
 
