@@ -1,11 +1,9 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/reqhelme-wordmark-dark.png" width="420">
-    <img alt="ReqHelme" src="docs/assets/reqhelme-mark.png" width="140">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/reqhelme-wordmark-dark.png">
+    <img alt="ReqHelme" src="docs/assets/reqhelme-wordmark-light.png" width="420">
   </picture>
 </p>
-
-<h1 align="center">ReqHelme</h1>
 
 <p align="center">
   <strong>Master every request. Simple by default. Powerful when needed.</strong>
@@ -267,9 +265,8 @@ This installs all modules into your local Maven repository, so the dependencies 
 ## Contributing
 
 Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first; commits are signed
-off under the [Developer Certificate of Origin](DCO). Design decisions are recorded in
-[docs/architecture](docs/architecture/architecture.md), planned work in the [roadmap](docs/roadmap.md),
-and the release process in [docs/RELEASING.md](docs/RELEASING.md).
+off under the [Developer Certificate of Origin](DCO). Maintainers: the release process is described
+in [docs/RELEASING.md](docs/RELEASING.md).
 
 To report a security vulnerability, follow [SECURITY.md](SECURITY.md) instead of opening an issue.
 

@@ -170,7 +170,7 @@ flowchart LR
 
 ### Thread safety
 
-The design is the "hybrid" model of ADR-0005:
+The design is a "hybrid" model:
 
 | Object | Guarantee |
 |---|---|
@@ -1816,15 +1816,14 @@ settings. Until then:
 
 Approved scope that is not implemented in this version:
 
-- AI modules (provider adapters, token budgets, model routing): roadmap phases 14–15.
+- AI modules (provider adapters, token budgets, model routing): planned for a later release.
 - WebSocket and bidirectional streaming.
 - Webhook/callback receivers and persisted operation state for remote operations.
-- Spring Security `OAuth2AuthorizedClientManager` adapter (deferred by owner decision).
+- Spring Security `OAuth2AuthorizedClientManager` adapter.
 - Distributed token caches.
 - Runtime policy updates (other than adaptive concurrency).
 - Published benchmark results.
-- Compiled, automatically tested documentation examples (the examples environment covers the main
-  flows; see below).
+- Compiled, automatically tested documentation examples.
 
 ---
 
@@ -1832,7 +1831,7 @@ Approved scope that is not implemented in this version:
 
 | Capability | Section | Verified by |
 |---|---|---|
-| Fluent API, RestClient parity | 2 | `ReqHelmeClientTest`, `restclient-parity.md` |
+| Fluent API, RestClient parity | 2 | `ReqHelmeClientTest` |
 | Deadlines, cancellation | 3 | `DeadlineAndCancellationTest`, `StreamingTest` |
 | Thread safety | 1 | `ThreadSafetyTest` |
 | Exception handling | 4 | `ExceptionHandlersTest`, `ExceptionMappingTest` |
@@ -1852,4 +1851,3 @@ Approved scope that is not implemented in this version:
 | Mocks, OpenAPI, JUnit | 14 | `MockHttpTest`, `MockServerTest`, `OpenApiMockTest` |
 | Spring Boot, properties | 15, 16 | `ReqHelmeAutoConfigurationTest` |
 | OkHttp transport | 5 | `OkHttpTransportTest` |
-| End-to-end usage | all | local `examples/` environment (`ScenarioCatalogTest`), not part of the repository |

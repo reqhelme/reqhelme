@@ -379,7 +379,7 @@
     </build>
 
     <profiles>
-        <!-- Transport comparison (ADR-0002); never part of a release build. -->
+        <!-- Local transport benchmarks; never part of a release build. -->
         <profile>
             <id>benchmarks</id>
             <modules>

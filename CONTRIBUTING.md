@@ -42,11 +42,11 @@ a pull request requires. The release process is in [docs/RELEASING.md](docs/RELE
 - **Build and tests pass:** `./mvnw verify` with JDK 25.
 - **Tests come with behavior changes.** Network behavior is tested against a local loopback
   server, never external services. No real credentials in tests or fixtures.
-- **Keep the invariants** in `docs/architecture/architecture.md`: every wait bounded by the deadline,
+- **Keep the invariants**: every wait bounded by the deadline,
   resources released exactly once, no secrets in messages or logs, builders and templates
   immutable, no common-pool usage.
 - **Public API and SPI changes** need a short rationale in the PR. Larger design changes start as an
-  issue or an ADR in `docs/architecture/adr/`.
+  issue for discussion.
 - **Documentation:** update the relevant docs when behavior, configuration or defaults change.
 - **Comments:** explain why, not what. Skip comments that restate the code.
 

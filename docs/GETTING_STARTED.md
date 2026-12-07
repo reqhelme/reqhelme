@@ -463,7 +463,7 @@ Report report = op.awaitResult(Report.class);   // polls the Location, then fetc
 
 ### AI integration
 
-Not part of this version. The roadmap lists it as a later phase.
+Not part of this version; planned for a later release.
 
 ## 5. Practical scenarios
 
@@ -590,8 +590,6 @@ client.get().uri("/x").retrieve()
         .body(X.class);
 ```
 
-The full method-by-method mapping is in [restclient-parity.md](spec/restclient-parity.md).
-
 ## 7. Common mistakes
 
 - **Building a client per request.** Clients own connection pools. Build once, reuse everywhere.
@@ -613,5 +611,3 @@ The full method-by-method mapping is in [restclient-parity.md](spec/restclient-p
 ## 8. Next steps
 
 - [Complete reference](COMPLETE_REFERENCE.md): every feature, option, default and extension point.
-- [Architecture](architecture/architecture.md) and the [decision records](architecture/adr/).
-- [RestClient parity](spec/restclient-parity.md).

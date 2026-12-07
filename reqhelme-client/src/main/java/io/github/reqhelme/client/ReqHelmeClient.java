@@ -66,8 +66,7 @@ import java.util.function.UnaryOperator;
  * call ({@code body}, {@code toEntity}, {@code exchange}, ...) and covers admission, preparation,
  * serialization, interceptors, network, response reading and conversion.
  *
- * <p>The API mirrors Spring Framework 7 {@code RestClient} for easy migration; see
- * {@code docs/spec/restclient-parity.md} for the capability-by-capability mapping.
+ * <p>The API mirrors Spring Framework 7 {@code RestClient} for easy migration.
  */
 public interface ReqHelmeClient extends AutoCloseable {
 
