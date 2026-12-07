@@ -239,6 +239,21 @@ ReqHelmeClient client = ReqHelmeClient.builder().transport(mock).baseUrl("http:/
 
 Optional modules are never pulled in by the client or the starter.
 
+### Diagnostics dashboard
+
+Add `reqhelme-dashboard` and set `reqhelme.dashboard.enabled=true` to get a read-only page at
+`/reqhelme` with per-endpoint statistics, the latest requests and a phase-by-phase view of each one.
+
+<p align="center">
+  <img alt="Dashboard: endpoint statistics" src="docs/assets/dashboard-endpoints.png" width="900">
+</p>
+<p align="center">
+  <img alt="Dashboard: recent requests" src="docs/assets/dashboard-requests.png" width="900">
+</p>
+<p align="center">
+  <img alt="Dashboard: request detail" src="docs/assets/dashboard-detail.png" width="900">
+</p>
+
 > [!IMPORTANT]
 > The diagnostics dashboard is off by default. When you enable it
 > (`reqhelme.dashboard.enabled=true`), ReqHelme does not add authentication: restrict `/reqhelme`

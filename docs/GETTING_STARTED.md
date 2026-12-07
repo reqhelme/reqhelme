@@ -432,6 +432,20 @@ reqhelme.dashboard.enabled: true
 Then open `http://localhost:8080/reqhelme` to see per-endpoint latency percentiles, outcomes and
 the latest requests with their timelines.
 
+**Endpoints:** request counts, latency percentiles, retries, cache hits and outcomes per client and
+endpoint.
+
+![Dashboard endpoints table](assets/dashboard-endpoints.png)
+
+**Recent requests:** the latest calls with status, outcome, duration, attempts and source. Filter by
+outcome with the drop-down.
+
+![Dashboard recent requests](assets/dashboard-requests.png)
+
+**Detail:** click a request to see it in full, including the time spent in each phase.
+
+![Dashboard request detail](assets/dashboard-detail.png)
+
 > **Important:** the dashboard has no login. Restrict the path at the network level (firewall,
 > ingress or proxy). A warning is logged at startup.
 
