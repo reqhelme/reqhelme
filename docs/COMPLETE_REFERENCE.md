@@ -1,6 +1,6 @@
 # ReqHelme complete reference
 
-The authoritative description of ReqHelme `0.1.0-SNAPSHOT`: every module, feature, configuration
+The authoritative description of ReqHelme `1.0.0`: every module, feature, configuration
 property, default and extension contract. It is written from the implementation. Where something
 is planned but not implemented, this document says so.
 
@@ -94,7 +94,7 @@ The API mirrors Spring Framework 7 `RestClient`. Underneath it does not use `Res
   Spring support is a separate module, and Spring Security is never a dependency (enforced at
   build time).
 
-Supported: Java 21 and newer (built and tested on 21 and 25), Spring Boot 4.2 / Spring Framework 7.1, Jackson 3.1, Micrometer 1.18.
+Supported: Java 21 and newer (built and tested on 21 and 25), Spring Boot 4.1 / Spring Framework 7.0, Jackson 3.1, Micrometer 1.17.
 
 ### Modules
 

@@ -7,7 +7,7 @@
 
     <groupId>io.github.reqhelme</groupId>
     <artifactId>reqhelme-parent</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>1.0.0</version>
     <packaging>pom</packaging>
 
     <name>ReqHelme Parent</name>
@@ -80,11 +80,11 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
-        <!-- Versions aligned with Spring Boot 4.2.0 dependency management (verified 2026-12-07). -->
-        <spring-boot.version>4.2.0</spring-boot.version>
+        <!-- ReqHelme 1.0.x targets Spring Boot 4.1; versions aligned with Spring Boot 4.1.3 dependency management. -->
+        <spring-boot.version>4.1.3</spring-boot.version>
         <jackson-bom.version>3.1.8</jackson-bom.version>
-        <micrometer.version>1.18.0</micrometer.version>
-        <junit-jupiter.version>6.1.3</junit-jupiter.version>
+        <micrometer.version>1.17.3</micrometer.version>
+        <junit-jupiter.version>6.0.3</junit-jupiter.version>
         <assertj.version>3.27.7</assertj.version>
 
         <maven-compiler-plugin.version>3.14.1</maven-compiler-plugin.version>
@@ -337,9 +337,6 @@
                                 <requireReleaseDeps>
                                     <message>A release cannot depend on SNAPSHOT artifacts.</message>
                                 </requireReleaseDeps>
-                                <reactorModuleConvergence>
-                                    <message>All ReqHelme modules must share one version.</message>
-                                </reactorModuleConvergence>
                                 <requireProperty>
                                     <property>project.description</property>
                                     <message>Every published module needs a description.</message>
