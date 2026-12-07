@@ -12,7 +12,7 @@ security review, and a report in `progress.md`.
 | 3 | Execution engine: outcome model, advice events, MDC/context propagation | scopes, propagation, RequestResult written; business classifiers pending |
 | 4 | Pools and resource groups, global/origin admission, priority | groups, global limiter, pool sharing written; origin limits and priority pending |
 | 5 | Observability and Spring Boot 4 starter (converter and JsonMapper reuse, properties) | done except sampling and Spring converter/interceptor adapters |
-| 6 | Resilience (native + Resilience4j adapter) | native resilience written; Resilience4j adapter pending |
+| 6 | Resilience (native + Resilience4j adapter) | written |
 | 7 | Authentication | providers, token cache, OAuth2, custom login, HMAC signing, certificate rotation written; Spring Security adapter deferred by owner |
 | 8 | GET cache and dedup | written (revalidation and cache adapters pending) |
 | 9 | Mocking and contracts | MockHttp and OpenAPI mock written; embedded server mode and test annotations pending |

@@ -16,7 +16,8 @@ Covered: conditional revalidation (ETag / Last-Modified, 304 refresh, source REV
          (failures and slow requests always kept; statistics count everything; sampled-out count shown).
          Spring properties: max-concurrent-requests-per-origin, adaptive-concurrency.*, hedging.*,
          logging.success-sample-rate. HmacRequestSigner, CertificateReloader.
-Next: Resilience4j adapter, OkHttp transport + benchmark harness, Phase 16.
+         reqhelme-resilience4j (Resilience4jInterceptor).
+Next: OkHttp transport + benchmark harness, Phase 16.
 ```
 
 ## 2026-12-07 — Batch 12: Phase 13 streaming, routing and admission

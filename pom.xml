@@ -53,6 +53,7 @@
         <module>reqhelme-client</module>
         <module>reqhelme-jackson</module>
         <module>reqhelme-micrometer</module>
+        <module>reqhelme-resilience4j</module>
         <module>reqhelme-test</module>
         <module>reqhelme-openapi</module>
         <module>reqhelme-spring-boot-autoconfigure</module>

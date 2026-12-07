@@ -42,3 +42,16 @@ Status: accepted (Phase 6, first part)
 Releasing the admission permit during backoff, breaker state in summaries and the dashboard, the Resilience4j
 adapter, GET cache fallback (Phase 8), and reporting recovered results as `RECOVERED` in
 summaries.
+
+## Addendum: Resilience4j adapter
+
+`reqhelme-resilience4j` provides `Resilience4jInterceptor`, which applies an application's existing
+Resilience4j `RateLimiter`, `Bulkhead` and `CircuitBreaker` (in that order) with their registries,
+events and metrics.
+- Rejections are never sent and surface as Resilience4j's own exceptions.
+- The breaker records transport failures, and 5xx responses by default.
+- Resilience4j's own waits are outside ReqHelme's deadline control, so short or zero wait
+  durations are documented.
+- The bulkhead permit is released when headers arrive.
+- Resilience4j Retry and TimeLimiter are not adapted. Native retries and the hard deadline cover
+  them without a second scheduler.

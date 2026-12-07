@@ -33,7 +33,7 @@ Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
 | R05.2 | Resource groups (pool, executor, limits), resolver, global limiter | 4 | W | `ResourceGroup`, `AdmissionPermits` |
 | R05.2b | Per-origin limits, priority queues, adaptive concurrency | 4, 13 | W | ADR-0017 |
 | R05.3 | Single-flight dedup | 8 | W | ADR-0013 |
-| R06 | Native retry, breaker, bulkhead, rate limiter, fallback; Resilience4j adapter | 6 | W: retry, retry budget, per-attempt timeout, breaker, rate limiter, typed fallback, recovery budget; P: Resilience4j | ADR-0011 |
+| R06 | Native retry, breaker, bulkhead, rate limiter, fallback; Resilience4j adapter | 6 | W: retry, retry budget, per-attempt timeout, breaker, rate limiter, typed fallback, recovery budget, Resilience4j adapter (breaker, bulkhead, rate limiter) | ADR-0011 |
 | R07 | GET-only cache and cache fallback with explicit TTL | 8 | W | ADR-0013 |
 | R08 | Authentication and token lifecycle | 7 | W: providers, scoping, token cache, OAuth2 CC, custom JSON login, 401 replay, HMAC signing, certificate rotation; P: Spring Security adapter (deferred by owner), distributed tokens | ADR-0012 |
 | R09 | Remote async operations, reconciliation, idempotency | 12 | W (webhooks/persistence out of scope, see ADR) | ADR-0016 |
