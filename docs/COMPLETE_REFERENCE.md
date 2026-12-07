@@ -1486,6 +1486,94 @@ class OrdersClientTest {
 
 The test fails if any request matched no stub (`failOnUnmatched = false` disables that).
 
+### Verifying requests
+
+`verify(method, pathTemplate)` can be narrowed before counting:
+
+```java
+mock.verify(HttpMethod.POST, "/payments")
+        .withHeader("Idempotency-Key", "order-42")
+        .withQueryParam("currency", "AZN")
+        .withBodyContaining("\"amount\":100")
+        .times(1);
+mock.verify(HttpMethod.GET, "/orders").withoutHeader("Authorization").never();
+mock.verify(HttpMethod.GET, "/rates").atLeast(2).requests();   // the RecordedRequests themselves
+```
+
+Retry counts are the number of matching requests. Every recorded request has the final headers as
+sent, after authentication, header providers and interceptors.
+
+### Outcomes, attempts and fallbacks
+
+`RecordingObserver` keeps the summary of every completed request, for what the caller cannot see:
+
+```java
+RecordingObserver recorder = new RecordingObserver();
+ReqHelmeClient client = ReqHelmeClient.builder().transport(mock).observer(recorder).retry().build();
+
+client.get().uri("/rates").cacheFallback(Duration.ofMinutes(10)).retrieve().body(Rates.class);
+
+RequestSummary last = recorder.last();
+assertThat(last.attempts()).isEqualTo(3);
+assertThat(last.outcome()).isEqualTo(RequestSummary.Outcome.RECOVERED);
+assertThat(last.source()).isEqualTo(RequestSummary.Source.CACHE_FALLBACK);
+assertThat(recorder.forUriTemplate("/customers/{id}")).hasSize(2);
+```
+
+### Token endpoints
+
+```java
+mock.on(HttpMethod.POST, "/oauth/token").respond(
+        MockResponse.oauth2Token("token-1", Duration.ofMinutes(5)),
+        MockResponse.oauth2Token("token-2", Duration.ofMinutes(5)));
+ReqHelmeClient tokenClient = ReqHelmeClient.builder().transport(mock).build();
+AuthProvider auth = Auth.tokens(OAuth2ClientCredentials.builder(URI.create("http://idp.test/oauth/token"))
+        .clientId("app").clientSecret("secret").client(tokenClient).build());
+
+mock.verify(HttpMethod.POST, "/oauth/token").times(1);                      // fetched once, then cached
+mock.verify(HttpMethod.GET, "/orders").withHeader("Authorization", "Bearer token-1").times(3);
+```
+
+Answer a request with `MockResponse.status(401)` once to test renewal and replay.
+
+### Spring Boot tests
+
+Point managed clients at a `MockHttp` bean with the `transport` property; the rest of your
+configuration (timeouts, retries, handlers, header providers) stays as in production:
+
+```java
+@SpringBootTest(properties = "reqhelme.defaults.transport=mockHttp")
+class OrderServiceTest {
+
+    @TestConfiguration
+    static class Mocks {
+        @Bean
+        MockHttp mockHttp() {
+            return MockHttp.create();
+        }
+    }
+
+    @Autowired MockHttp mock;
+    @Autowired OrderService service;
+
+    @BeforeEach
+    void reset() {
+        mock.reset();
+    }
+
+    @Test
+    void mapsNotFound() {
+        mock.on(HttpMethod.GET, "/orders/{id}").respond(MockResponse.json(404, "{\"code\":\"NOT_FOUND\"}"));
+        assertThrows(OrderNotFoundException.class, () -> service.find(7));
+    }
+}
+```
+
+`MockHttp` ignores transport settings such as `connect-timeout` and `ssl`, so the application's
+configuration still loads. Set `transport` per client (`reqhelme.clients.<name>.transport`) to mock
+only some downstream services. Tokens fetched through `auth.oauth2` properties use their own client;
+in tests, configure `auth.provider` with a provider built on the mock as shown above.
+
 ### OpenAPI / Swagger mocks
 
 ```java
@@ -1601,6 +1689,7 @@ startup; changing them requires a restart.
 | `headers.<name>` | String | none | Credential headers (`Authorization`, `Cookie`, `Proxy-Authorization`) only per client |
 | `json-mapper` | bean name | application `JsonMapper` | |
 | `executor` | bean name | virtual threads | |
+| `transport` | bean name | built-in JDK transport | An `HttpTransport` bean, e.g. `MockHttp` in tests or `OkHttpTransport` |
 | `extends` | client name | none | Named clients only: start from another `reqhelme.clients` entry |
 | `header-providers` | list of bean names | none | `HeaderProvider` beans |
 | `interceptors` | list of bean names | none | `ClientInterceptor` beans, in order |

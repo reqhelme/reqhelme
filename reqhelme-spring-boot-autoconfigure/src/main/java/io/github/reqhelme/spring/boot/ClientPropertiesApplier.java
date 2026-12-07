@@ -15,6 +15,7 @@ import io.github.reqhelme.client.resilience.CircuitBreakerPolicy;
 import io.github.reqhelme.client.resilience.HedgePolicy;
 import io.github.reqhelme.client.resilience.RateLimitPolicy;
 import io.github.reqhelme.client.resilience.RetryPolicy;
+import io.github.reqhelme.client.transport.HttpTransport;
 import io.github.reqhelme.client.transport.ProxySettings;
 import io.github.reqhelme.core.exception.ReqHelmeConfigurationException;
 import org.springframework.beans.BeansException;
@@ -100,6 +101,9 @@ final class ClientPropertiesApplier {
         }
         if (properties.getExecutor() != null) {
             b = b.executor(bean(properties.getExecutor(), Executor.class, path + ".executor"));
+        }
+        if (properties.getTransport() != null) {
+            b = b.transport(bean(properties.getTransport(), HttpTransport.class, path + ".transport"));
         }
         if (properties.getHeaderProviders() != null) {
             for (String name : properties.getHeaderProviders()) {

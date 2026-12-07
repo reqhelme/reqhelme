@@ -98,6 +98,11 @@ public final class MockHttp implements HttpTransport {
     }
 
     @Override
+    public boolean ignoresTransportOptions() {
+        return true;
+    }
+
+    @Override
     public TransportCapabilities capabilities() {
         return CAPABILITIES;
     }

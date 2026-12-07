@@ -1,6 +1,8 @@
 package io.github.reqhelme.test;
 
 import io.github.reqhelme.client.ReqHelmeClient;
+import io.github.reqhelme.client.auth.Auth;
+import io.github.reqhelme.client.auth.OAuth2ClientCredentials;
 import io.github.reqhelme.client.error.HttpServerErrorException;
 import io.github.reqhelme.client.http.HttpMethod;
 import io.github.reqhelme.client.resilience.RetryPolicy;
@@ -8,6 +10,7 @@ import io.github.reqhelme.core.exception.ReqHelmeTimeoutException;
 import io.github.reqhelme.core.exception.TransportException;
 import org.junit.jupiter.api.Test;
 
+import java.net.URI;
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -93,5 +96,28 @@ class MockHttpTest {
         RecordedRequest request = mock.verify(HttpMethod.POST, "/payments").times(1).requests().getFirst();
         assertThat(request.header("X-Client")).isEqualTo("demo");
         assertThat(request.bodyAsString()).isEqualTo("{\"amount\":5}");
+    }
+
+    @Test
+    void tokenStubsVerificationFiltersAndRecordedSummaries() {
+        mock.on(HttpMethod.POST, "/oauth/token").respond(MockResponse.oauth2Token("token-1", Duration.ofMinutes(5)));
+        mock.on(HttpMethod.GET, "/orders").respond(MockResponse.status(503), MockResponse.json(200, "[]"));
+        RecordingObserver recorder = new RecordingObserver();
+        try (ReqHelmeClient tokenClient = ReqHelmeClient.builder().transport(mock).build();
+             ReqHelmeClient client = client(ReqHelmeClient.builder().retry(FAST_RETRY).observer(recorder)
+                     .auth(Auth.tokens(OAuth2ClientCredentials.builder(URI.create("http://idp.test/oauth/token"))
+                             .clientId("app").clientSecret("secret").client(tokenClient).build())))) {
+            assertThat(client.get().uri("/orders?status={status}", "open").retrieve().body(String.class))
+                    .isEqualTo("[]");
+        }
+        mock.verify(HttpMethod.POST, "/oauth/token").withBodyContaining("grant_type=client_credentials").times(1);
+        mock.verify(HttpMethod.GET, "/orders")
+                .withHeader("Authorization", "Bearer token-1")
+                .withQueryParam("status", "open")
+                .times(2);
+        mock.verify(HttpMethod.GET, "/orders").withoutHeader("Authorization").never();
+        assertThat(recorder.forUriTemplate("/orders?status={status}"))
+                .singleElement()
+                .satisfies(summary -> assertThat(summary.attempts()).isEqualTo(2));
     }
 }

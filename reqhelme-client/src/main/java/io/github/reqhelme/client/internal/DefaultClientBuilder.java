@@ -604,7 +604,7 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
         HttpTransport effectiveTransport;
         Runnable releaseTransport;
         if (state.transport != null) {
-            if (state.transportOptions != null) {
+            if (state.transportOptions != null && !state.transport.ignoresTransportOptions()) {
                 throw new ReqHelmeConfigurationException("Transport options (timeouts, TLS, proxy, HTTP version, "
                         + "body size) configure the built-in transport; configure them on the custom transport instead");
             }

@@ -54,6 +54,14 @@ public final class MockResponse {
         return status(status).body(contentType, body);
     }
 
+    /** A successful OAuth2 token endpoint answer ({@code token_type} Bearer). */
+    public static MockResponse oauth2Token(String accessToken, Duration expiresIn) {
+        Objects.requireNonNull(accessToken, "accessToken");
+        Objects.requireNonNull(expiresIn, "expiresIn");
+        return json(200, "{\"access_token\":\"" + accessToken + "\",\"token_type\":\"Bearer\",\"expires_in\":"
+                + expiresIn.toSeconds() + "}");
+    }
+
     /** A transport-level failure instead of a response. */
     public static MockResponse fault(MockFault fault) {
         return new MockResponse(0, HttpHeaders.empty(), new byte[0], Duration.ZERO, null,

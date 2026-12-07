@@ -26,6 +26,16 @@ public interface HttpTransport extends AutoCloseable {
     /** What this transport can measure and enforce. */
     TransportCapabilities capabilities();
 
+    /**
+     * Whether built-in transport options (timeouts, TLS, proxy, HTTP version, body size) may be
+     * configured together with this transport, which then ignores them. Only test doubles should
+     * return {@code true}, so that application configuration still loads when a test swaps the
+     * transport; real transports must be configured directly.
+     */
+    default boolean ignoresTransportOptions() {
+        return false;
+    }
+
     /** Releases owned resources. Must not close resources the transport does not own. */
     @Override
     void close();

@@ -135,6 +135,12 @@ public class ReqHelmeProperties {
          */
         private String extendsClient;
 
+        /**
+         * Name of an {@code HttpTransport} bean to use instead of the default transport, e.g. a
+         * {@code MockHttp} in tests or the OkHttp transport. The application keeps ownership of it.
+         */
+        private String transport;
+
         /** Names of {@code HeaderProvider} beans applied to every request of the client. */
         private List<String> headerProviders;
 
@@ -328,6 +334,14 @@ public class ReqHelmeProperties {
 
         public void setExtends(String extendsClient) {
             this.extendsClient = extendsClient;
+        }
+
+        public String getTransport() {
+            return transport;
+        }
+
+        public void setTransport(String transport) {
+            this.transport = transport;
         }
 
         public List<String> getHeaderProviders() {
