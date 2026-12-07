@@ -35,6 +35,8 @@ until 1.0.0 the public API may change between minor versions.
 - Webhooks: `WebhookVerifier` (HMAC signatures with key rotation, timestamp tolerance, replay
   protection, size limit), `OperationCallbacks` to settle `RemoteOperation`s from callbacks, and
   `OperationStore` to resume pending operations after a restart.
+- WebSocket client: `WebSocketConnector` with handshake authentication, connect and idle timeouts,
+  message size limits, backpressure and serialized, time-bounded sends.
 
 ### Changed
 
