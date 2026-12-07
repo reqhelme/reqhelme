@@ -19,7 +19,7 @@ security review, and a report in `progress.md`.
 | 10 | Dashboard (public beta gate): `/reqhelme`, read-only, redacted, startup warning about network-level access, README note, path conflict detection | written (Spring MVC and WebFlux) |
 | 11 | Orchestration | written: RequestScope, Sequence, Parallel, OrderedExecutor (ADR-0015) |
 | 12 | Remote operations and idempotency | written: idempotency keys, RemoteOperation polling, Reconciliation (ADR-0016) |
-| 13 | Streaming and advanced routing | written: SSE/NDJSON, LoadBalancer, hedging, shadow, adaptive concurrency, priority, per-origin limits (ADR-0017); transport spike measurements pending |
+| 13 | Streaming and advanced routing | written: SSE/NDJSON, LoadBalancer, hedging, shadow, adaptive concurrency, priority, per-origin limits (ADR-0017); transport spike tooling written (OkHttp transport, JMH + spike runner); measurements pending owner runs |
 | 14–15 | AI foundation and expansion | needs owner confirmation |
 | 16 | Hardening, release, adoption: security/performance verification, `examples/` consumer and downstream apps with end-to-end, scenario and load tests (TEST_PROMPT.md), DX review, Central dry run, approval before publishing; then read `DEPLOYMENT_PROMPT.md` and `DOCUMENTATION_PROMPT.md` | release infrastructure prepared (no publishing) |
 

@@ -41,6 +41,12 @@ final class TlsContexts {
         if (tls.sslContext() != null) {
             return tls.sslContext();
         }
+        TransportTls.Material material = material(tls);
+        return material == null ? null : material.context();
+    }
+
+    /** Context plus the trust manager that enforces the settings, or {@code null} for JDK defaults. */
+    static TransportTls.Material material(TlsSettings tls) {
         boolean needsCustom = tls.trustStore() != null || tls.keyStore() != null || tls.isInsecure()
                 || !tls.pins().isEmpty();
         if (!needsCustom) {
@@ -75,9 +81,10 @@ final class TlsContexts {
                 }
                 keyManagers = kmf.getKeyManagers();
             }
+            PolicyTrustManager policy = new PolicyTrustManager(base, tls);
             SSLContext context = SSLContext.getInstance("TLS");
-            context.init(keyManagers, new TrustManager[]{new PolicyTrustManager(base, tls)}, null);
-            return context;
+            context.init(keyManagers, new TrustManager[]{policy}, null);
+            return new TransportTls.Material(context, policy);
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("Cannot create TLS context: " + e.getClass().getSimpleName(), e);
         }

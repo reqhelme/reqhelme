@@ -44,3 +44,30 @@ alone does not decide. Results and the recommendation go to the owner before swi
 - An OkHttp adapter is planned for users who need per-phase timings. The comparison spike
   (`docs/benchmarks/`) must measure deadline overshoot, cancellation latency and allocation before
   1.0.
+
+## Spike tooling (written; results pending owner runs)
+
+- `reqhelme-transport-okhttp`: an OkHttp 5.5.1 transport behind the same SPI.
+  - OkHttp's call timeout is set to the remaining deadline, which bounds connect, send, wait and the
+    whole body read. Cancellation calls `Call.cancel()`.
+  - OkHttp's own redirects and connection retries are off.
+  - TLS reuses ReqHelme's trust policy through `TransportTls`. A custom `SSLContext` is not supported
+    because OkHttp needs the trust manager.
+  - Adds okio and kotlin-stdlib (about 2 MB).
+- `reqhelme-benchmarks` (`-Pbenchmarks`, never published):
+  - JMH `TransportBenchmark`: throughput and sampled latency for small bodies with 1 and 64 threads
+    and 256 KiB bodies with 16 threads. Run with `-prof gc` for allocation.
+  - `TransportSpike`: deadline overshoot p50/p99, cancellation latency p50/p99, and live threads
+    after a 2000-request burst.
+
+Run:
+
+```bash
+./mvnw -Pbenchmarks -pl reqhelme-benchmarks -am package -DskipTests
+java -jar reqhelme-benchmarks/target/benchmarks.jar TransportBenchmark -prof gc
+java -cp reqhelme-benchmarks/target/benchmarks.jar io.github.reqhelme.benchmarks.TransportSpike
+```
+
+The default stays JDK `HttpClient` until the owner has run these on representative hardware and
+compared the results, together with the capability differences above (OkHttp: per-phase
+`EventListener` timings and per-request connect timeouts are available but not wired yet).

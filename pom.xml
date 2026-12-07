@@ -54,6 +54,7 @@
         <module>reqhelme-jackson</module>
         <module>reqhelme-micrometer</module>
         <module>reqhelme-resilience4j</module>
+        <module>reqhelme-transport-okhttp</module>
         <module>reqhelme-test</module>
         <module>reqhelme-openapi</module>
         <module>reqhelme-spring-boot-autoconfigure</module>
@@ -214,6 +215,13 @@
     </build>
 
     <profiles>
+        <!-- Transport comparison (ADR-0002); never part of a release build. -->
+        <profile>
+            <id>benchmarks</id>
+            <modules>
+                <module>reqhelme-benchmarks</module>
+            </modules>
+        </profile>
         <!--
             Maven Central (Sonatype Central Portal). Activate with -Prelease.
             Credentials come from settings.xml server "central" and the GPG agent / MAVEN_GPG_PASSPHRASE;
