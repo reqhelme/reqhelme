@@ -3,52 +3,87 @@
 All notable changes are listed here. The project follows [Semantic Versioning](https://semver.org/).
 Each minor version targets one Spring Boot line (1.0.x: Spring Boot 4.1, 1.1.x: Spring Boot 4.2).
 
-## [Unreleased] - 1.1.0
+## [Unreleased]
 
-Targets Spring Boot 4.2.
+## [1.1.0] - 2026-12-07
+
+Targets Spring Boot 4.2 (Spring Framework 7.1, Micrometer 1.18).
 
 ### Added
 
-- Core execution primitives: monotonic deadlines, cancellation, execution context, bounded admission.
-- RestClient-style client with URI templates, converters, interceptors, status handlers, exchange,
-  multipart, API versioning, immutable builders and request templates.
-- JDK `HttpClient` transport with deadline-bound streaming, TLS settings (independent verification
-  switches, stores, pins), proxies, response size limits and shared connection pools.
-- Redirect policy, resource groups, global admission limit, context propagation, `RequestResult`.
-- Scoped exception handlers (request, endpoint, client, host, global) and `@ReqHelmeAdvice`.
-- Request summaries, logging formats with mandatory redaction, Micrometer timers.
-- Jackson 3 converter and Spring Boot 4 auto-configuration and starter.
-
-- Release infrastructure for Maven Central: `release`, `release-dry-run` and `snapshot` profiles,
-  release checks, IntelliJ run configurations and `docs/RELEASING.md`. Nothing is published yet.
-
-- `HeaderProvider` for per-request headers from any context store, restricted by destination host.
-- Named clients can `extend` other clients; properties can reference transport, header provider,
-  interceptor, observer and exception handler beans.
-- Exception mappers see the attempt count; a higher-precedence `@ReqHelmeAdvice` replaces a shared
-  library's handlers.
-- Test support: verification filters, `RecordingObserver`, `MockResponse.oauth2Token`, and a
-  `transport` property to put a `MockHttp` behind Spring-managed clients.
-- `Sequence.executeAsync` with context propagators.
-- Shared token caches: `Auth.sharedTokens` with a `SharedTokenStore` (and `SpringCacheTokenStore`,
-  `auth.oauth2.shared-cache`) lets application instances reuse one access token.
+- Shared token caches: `Auth.sharedTokens` with a `SharedTokenStore` lets application instances
+  reuse one access token; `SpringCacheTokenStore` and `auth.oauth2.shared-cache` for Spring.
 - `RuntimePolicies`: change timeout, retry, circuit breaker, rate limit and concurrency limit of
-  running clients with validated, atomic updates and change listeners.
+  running clients with validated, atomic updates and change listeners; `runtime-policies` property.
 - Webhooks: `WebhookVerifier` (HMAC signatures with key rotation, timestamp tolerance, replay
-  protection, size limit), `OperationCallbacks` to settle `RemoteOperation`s from callbacks, and
+  protection, size limit), `OperationCallbacks` to settle remote operations from callbacks, and
   `OperationStore` to resume pending operations after a restart.
 - WebSocket client: `WebSocketConnector` with handshake authentication, connect and idle timeouts,
-  message size limits, backpressure and serialized, time-bounded sends.
-- `AuthenticationException.getTokenEndpointStatus()`; recorded mock requests carry attempt,
-  time and sequence; `MockHttp.inOrder()`; `auth.oauth2` clients fetch tokens through the
-  configured `transport`.
+  message size limits, backpressure and time-bounded sends.
+- `AuthenticationException.getTokenEndpointStatus()` and `TokenEndpointException`.
+- Test support: recorded requests carry attempt number, receive time and sequence;
+  `MockHttp.inOrder()`; `auth.oauth2` clients fetch tokens through the configured `transport`.
 
-### Changed
+## [1.0.0] - 2026-12-07
 
-- Minimum Java version lowered from 25 to 21. `RequestScope` methods take a `ScopeBody` instead of
-  `ScopedValue.CallableOp`.
-- Plain `http://` requests use HTTP/1.1; HTTP/2 is used over TLS only.
-- A duplicate request-level exception handler fails when it is added.
+First release. Requires Java 21 or newer; the Spring integration targets Spring Boot 4.1.
 
-- Publishing is done locally by the maintainer; the GitHub Actions release workflow was removed.
-- Maven group id and Java root package are `io.github.reqhelme`.
+### Client and execution
+
+- `RestClient`-style fluent API: URI templates, headers, cookies, API versioning, interceptors,
+  initializers, status handlers, `exchange`, `toEntity`, multipart, buffering, immutable builders and
+  reusable request templates.
+- One hard total deadline per request covering admission, serialization, network, body reading and
+  conversion; real cancellation of synchronous, asynchronous and streaming calls.
+- Bounded concurrency and queues per client and per origin, request priority, resource groups,
+  a process-wide admission limit and adaptive concurrency.
+- JDK `HttpClient` transport (HTTP/2 over TLS) and an optional OkHttp 5 transport, with TLS
+  settings, certificate pinning and reloading, proxies, redirect policy and response size limits.
+- Context propagation into asynchronous work; `RequestResult` for failure-as-value handling.
+
+### Errors
+
+- Typed exceptions with remote outcome (`NOT_SENT` / `UNKNOWN`) and execution phase.
+- Exception handlers scoped per request, endpoint, client, host and application
+  (`@ReqHelmeAdvice`), with deterministic precedence, attempt counts for mappers, and application
+  overrides of shared-library handlers.
+
+### Resilience
+
+- Retry with backoff, jitter, replay-safety rules and a retry budget; circuit breaker; rate limiter;
+  typed fallbacks with recovery budgets; hedged requests; load balancing; shadow traffic.
+- Resilience4j adapter for existing breakers, bulkheads and rate limiters.
+- Idempotency keys, polling of remote asynchronous operations and reconciliation of unknown outcomes.
+
+### Authentication and caching
+
+- Bearer, Basic, API key, OAuth2 client credentials and custom JSON token endpoints with cached,
+  single-flight tokens renewed before expiry and one replay on 401; HMAC request signing.
+- Cache-first GETs, cached fallback, ETag/Last-Modified revalidation, Spring Cache adapter and
+  deduplication of identical concurrent GETs.
+
+### Streaming and orchestration
+
+- Server-Sent Events and NDJSON with first-event and idle timeouts and size limits.
+- `RequestScope`, `Sequence`, `Parallel` and `OrderedExecutor` sharing one deadline.
+
+### Observability
+
+- Request logs (table, tree, compact, JSON) with mandatory redaction, `RequestObserver` SPI,
+  Micrometer timers and Observation.
+- Optional read-only diagnostics dashboard at `/reqhelme` for Spring MVC and WebFlux.
+
+### Spring Boot
+
+- Auto-configuration and starter: `reqhelme.*` properties, named clients injectable by qualifier,
+  client `extends`, bean references (transport, header providers, interceptors, observers, exception
+  handlers, executors, JSON mappers), customizers, SSL bundles and reuse of the application's
+  Jackson `JsonMapper`.
+- `HeaderProvider` for per-request headers from any context store, restricted by destination host.
+
+### Testing
+
+- `MockHttp` (in memory) and `MockServer` (real socket) with stubs, sequences, delays, faults and
+  verification by header, query and body; `RecordingObserver`; token endpoint stubs; JUnit
+  extension `@ReqHelmeMockTest`; OpenAPI/Swagger-driven mocks; a `transport` property to mock
+  Spring-managed clients.
