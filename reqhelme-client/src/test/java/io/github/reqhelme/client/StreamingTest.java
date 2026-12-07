@@ -83,7 +83,18 @@ class StreamingTest {
 
     @Test
     void firstEventTimeout() {
-        server.on("/silent", exchange -> stream(exchange, SSE, 2_000, "data: late\n\n"));
+        // The JDK test server sends headers only with the first bytes, so a comment goes out first;
+        // comments are not events, so the first-event limit still applies.
+        server.on("/silent", exchange -> {
+            exchange.getResponseHeaders().set(HttpHeaders.CONTENT_TYPE, SSE);
+            exchange.sendResponseHeaders(200, 0);
+            OutputStream out = exchange.getResponseBody();
+            out.write(": open\n".getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            LoopbackServer.sleep(2_000);
+            out.write("data: late\n\n".getBytes(StandardCharsets.UTF_8));
+            out.close();
+        });
         long start = System.nanoTime();
         try (EventStream<ServerSentEvent> stream = ServerSentEvents.open(client.get().uri("/silent"),
                 StreamLimits.DEFAULTS.withFirstEvent(Duration.ofMillis(200)))) {

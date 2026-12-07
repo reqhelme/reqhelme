@@ -24,6 +24,7 @@ Covered: conditional revalidation (ETag / Last-Modified, 304 refresh, source REV
          optional Redis compose. Owner instruction: no unit tests inside examples/.
          Library fix found while writing the demo: Reconciliation recognizes unknown outcomes through
          exceptions mapped by exception handlers.
+         Owner decision: examples/ and reqhelme-benchmarks/ stay local (git-ignored), not in the repository.
 Next: owner builds library and examples; then DEPLOYMENT_PROMPT, then DOCUMENTATION_PROMPT.
 ```
 

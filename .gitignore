@@ -7,3 +7,7 @@ target/
 .mvn/wrapper/maven-wrapper.jar
 CLAUDE.md
 .claude/
+
+# Local only, not part of the repository
+examples/
+reqhelme-benchmarks/

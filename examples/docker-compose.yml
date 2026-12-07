@@ -1,7 +1,0 @@
-# Optional: Redis for the Spring Cache adapter demo (reqhelme.cache.spring-cache).
-# The examples run without it.
-services:
-  redis:
-    image: redis:7.4-alpine
-    ports:
-      - "127.0.0.1:6379:6379"
