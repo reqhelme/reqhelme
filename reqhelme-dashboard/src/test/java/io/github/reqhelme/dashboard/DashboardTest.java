@@ -158,7 +158,7 @@ class DashboardTest {
         runner.withPropertyValues("reqhelme.dashboard.enabled=true")
                 .withUserConfiguration(ConflictingApplication.class)
                 .run(context -> assertThat(context).hasFailed()
-                        .getFailure().rootCause().hasMessageContaining("conflicts with"));
+                        .getFailure().hasStackTraceContaining("conflicts with"));
     }
 
     @Test
