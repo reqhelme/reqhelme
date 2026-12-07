@@ -1392,7 +1392,7 @@ try (EventStream<Price> prices = NdJson.open(client.get().uri("/prices.ndjson"),
   after `200` are ordinary events.
 
 Binary downloads: `exchange((req, res) -> copy(res.body()), true)` or `body(byte[].class)` for
-small ones. Streaming uploads: `body(StreamingBody)`. WebSocket is not supported.
+small ones. Streaming uploads: `body(StreamingBody)`.
 
 ### WebSocket
 
