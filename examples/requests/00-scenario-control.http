@@ -1,0 +1,18 @@
+# Scenario control on the downstream test service (8081).
+# Run "reset" before a scenario; read the counters afterwards to see how often ReqHelme really called.
+
+### Reset counters and behavior switches
+POST {{downstream}}/scenario/reset
+
+> {%
+    client.test("reset", () => client.assert(response.status === 204));
+%}
+
+### Downstream call counters
+GET {{downstream}}/scenario/counters
+
+### Make the rates endpoint slow (3s); values: ok | slow | fail
+PUT {{downstream}}/scenario/modes/rates
+Content-Type: text/plain
+
+slow

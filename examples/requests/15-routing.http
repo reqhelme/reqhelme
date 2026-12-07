@@ -1,0 +1,18 @@
+# Load balancing, hedging, shadow traffic, priority. "tuned" client: hedging after 300ms, adaptive
+# concurrency and a per-origin limit (demo.yml).
+
+### ROUTE-001 primary endpoint refuses connections -> failover to the backup tier, primary ejected
+GET {{demo}}/demo/routing/load-balancer
+
+### ROUTE-002 hedging: first copy waits 2s on the server, second copy answers -> ~300ms
+GET {{demo}}/demo/routing/hedging
+
+> {%
+    client.test("second copy won", () => client.assert(response.body.value.call === 2));
+%}
+
+### ROUTE-003 shadow: a copy goes to the shadow target without credentials, primary unaffected
+GET {{demo}}/demo/routing/shadow
+
+### ROUTE-004 request priority (local admission order)
+GET {{demo}}/demo/routing/priority

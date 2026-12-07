@@ -1,0 +1,59 @@
+# Basic HTTP through the named "customers" client (demo.yml: reqhelme.clients.customers).
+# Logs: one compact line per request (reqhelme.defaults.logging). Dashboard: http://localhost:8080/reqhelme
+
+### BASIC-001 GET with a URI variable into a record
+GET {{demo}}/demo/basic/customers/1
+
+> {%
+    client.test("customer 1", () => {
+        client.assert(response.status === 200);
+        client.assert(response.body.value.name === "Aysel Mammadova");
+        client.assert(response.body.scenario === "BASIC-001");
+    });
+%}
+
+### BASIC-002 query parameter and generic List<Customer>
+GET {{demo}}/demo/basic/customers?tier=gold
+
+> {%
+    client.test("gold customers", () => client.assert(response.body.value.length === 1));
+%}
+
+### BASIC-003 POST JSON body, full ResponseEntity with Location
+POST {{demo}}/demo/basic/customers?name=Nigar%20Ismayilova
+
+> {%
+    client.test("created", () => client.assert(response.body.value.status === 201));
+%}
+
+### BASIC-004 PATCH
+PATCH {{demo}}/demo/basic/customers/2?tier=platinum
+
+### BASIC-005 DELETE; 404 accepted as "already gone"
+DELETE {{demo}}/demo/basic/customers/3
+
+### BASIC-006 template header (X-Tenant), cookie, query string, X-Client from YAML defaults
+GET {{demo}}/demo/basic/echo
+
+> {%
+    client.test("tenant from template", () => client.assert(response.body.value.tenant === "acme"));
+%}
+
+### BASIC-007 absolute URL on the general client (dynamic destination)
+GET {{demo}}/demo/basic/absolute
+
+### BASIC-008 byte[] and XML as text
+GET {{demo}}/demo/basic/content-types
+
+### BASIC-009 multipart upload and url-encoded form
+GET {{demo}}/demo/basic/upload
+
+### ASYNC-001 two async requests on virtual threads
+GET {{demo}}/demo/async
+
+### ERR-001 404 mapped by @ReqHelmeAdvice to CustomerNotFoundException -> 404 problem detail
+GET {{demo}}/demo/basic/customers/999
+
+> {%
+    client.test("mapped to 404", () => client.assert(response.status === 404));
+%}

@@ -1,0 +1,14 @@
+# Server-sent events and NDJSON.
+
+### STREAM-001 five events, normal pacing
+GET {{demo}}/demo/streaming/sse?count=5&delayMs=100&idleMs=2000
+
+### STREAM-002 stalled stream: 1.5s between events, 300ms idle limit -> stoppedBy STREAM_IDLE, earlier events kept
+GET {{demo}}/demo/streaming/sse?count=5&delayMs=1500&idleMs=300
+
+> {%
+    client.test("idle limit", () => client.assert(response.body.value.stoppedBy === "STREAM_IDLE"));
+%}
+
+### STREAM-003 NDJSON lines
+GET {{demo}}/demo/streaming/ndjson?count=5

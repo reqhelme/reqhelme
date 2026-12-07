@@ -1,0 +1,25 @@
+# Authentication. "secured": OAuth2 client credentials from YAML, sent only to localhost.
+# LegacyApiClient: custom JSON login configured in Java.
+
+### AUTH-001 OAuth2: token fetched once, cached, attached to the request
+GET {{demo}}/demo/auth/oauth2
+
+> {%
+    client.test("authorized", () => client.assert(response.status === 200));
+%}
+
+### AUTH-002 20 concurrent calls share one token request (check auth.token in the counters)
+GET {{demo}}/demo/auth/concurrent
+
+### AUTH-003 custom login: form in, token at data.session.token, expiry from data.ttlMs
+GET {{demo}}/demo/auth/custom-login
+
+### AUTH-004 server revokes all tokens: the next call gets 401 invalid_token, refreshes once and replays
+POST {{downstream}}/oauth/revoke-all
+
+###
+GET {{demo}}/demo/auth/oauth2
+
+> {%
+    client.test("replayed after refresh", () => client.assert(response.status === 200));
+%}

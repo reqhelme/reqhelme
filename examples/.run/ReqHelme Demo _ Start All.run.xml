@@ -1,0 +1,7 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="ReqHelme Demo | Start All" type="CompoundRunConfigurationType">
+    <toRun name="ReqHelme Demo | Downstream Service" type="Application" />
+    <toRun name="ReqHelme Demo | Consumer Service" type="Application" />
+    <method v="2" />
+  </configuration>
+</component>

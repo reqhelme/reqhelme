@@ -1,0 +1,12 @@
+# Remote asynchronous operations and reconciliation.
+
+### REMOTE-001 202 + Location, polled until COMPLETED, result fetched (operations.poll = pollsUntilDone)
+GET {{demo}}/demo/remote/operation?pollsUntilDone=3
+
+### REMOTE-002 payment applied but answered after the client's deadline: lookup by idempotency key
+### settles it (path RECONCILED), payments.submit stays at 1
+GET {{demo}}/demo/remote/reconciliation
+
+> {%
+    client.test("reconciled", () => client.assert(response.body.value.path === "RECONCILED"));
+%}

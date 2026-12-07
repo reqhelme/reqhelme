@@ -1,0 +1,43 @@
+# Deadlines and resilience. "resilient" client: retry (3 attempts) + rate limit; "guarded": circuit breaker.
+# Reset the downstream state first (00-scenario-control.http).
+
+### TIME-001 hard deadline: server needs 2s, request allows 500ms -> mapped to 503 by the advice
+GET {{demo}}/demo/timeouts/deadline?delayMs=2000&timeoutMs=500
+
+> {%
+    client.test("deadline wins", () => client.assert(response.status === 503));
+%}
+
+### TIME-002 trickling body (1 byte / 200ms) never trips read inactivity, the total deadline ends it
+GET {{demo}}/demo/timeouts/trickle?timeoutMs=1000
+
+> {%
+    client.test("trickle stopped", () => client.assert(response.status === 503));
+%}
+
+### RES-001 retry: 503, 503, 200 -> one logical request, three attempts (dashboard: attempts=3)
+GET {{demo}}/demo/resilience/retry/manual-{{$random.integer(1000)}}
+
+> {%
+    client.test("retried to success", () => client.assert(response.status === 200));
+%}
+
+### RES-002 typed fallback replaces a 500
+GET {{demo}}/demo/resilience/fallback
+
+### RES-003 circuit breaker: after 5 calls at >= 50 % failures the rest fail fast
+GET {{demo}}/demo/resilience/circuit-breaker?calls=10
+
+> {%
+    client.test("some failed fast", () => client.assert(response.body.value.failedFast > 0));
+%}
+
+### RES-004 429 with Retry-After: 1 -> retries spaced by the server's request
+GET {{demo}}/demo/resilience/retry-after
+
+### RES-005 dropped connection (fault socket on 8082): transport failure, remote outcome UNKNOWN -> 502
+GET {{demo}}/demo/resilience/connection-reset
+
+> {%
+    client.test("transport failure", () => client.assert(response.status === 502));
+%}
