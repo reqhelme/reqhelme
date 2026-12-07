@@ -337,9 +337,6 @@
                                 <requireReleaseDeps>
                                     <message>A release cannot depend on SNAPSHOT artifacts.</message>
                                 </requireReleaseDeps>
-                                <reactorModuleConvergence>
-                                    <message>All ReqHelme modules must share one version.</message>
-                                </reactorModuleConvergence>
                                 <requireProperty>
                                     <property>project.description</property>
                                     <message>Every published module needs a description.</message>

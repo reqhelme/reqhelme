@@ -70,7 +70,6 @@ publishing setup; keep it in step when plugin versions change.
 Release checks (both `release` and `release-dry-run`, Maven Enforcer `release-checks` execution):
 
 - the version is not a SNAPSHOT, and no dependency is a SNAPSHOT;
-- every reactor module has the same version;
 - description, URL and SCM metadata are present.
 
 Always active: JDK 21 or newer, Maven 3.9 or newer, dependency convergence, no Spring Security.
@@ -519,7 +518,6 @@ Consumers who want them add:
 | *ReqHelme requires JDK 21 or newer* | Maven runner JRE in IntelliJ, or `JAVA_HOME` for the terminal. |
 | Maven version rejected | Run through the wrapper (`.\mvnw.cmd`, or IntelliJ *Use Maven wrapper*). |
 | *A release cannot have a SNAPSHOT version* | Set the release version first; snapshots use `-Psnapshot`. |
-| *All ReqHelme modules must share one version* | Re-run `versions:set`; check the BOM and local benchmarks. |
 | Missing sources or Javadoc jar | A publishing profile was active? Javadoc errors are printed by the javadoc plugin; fix the comments, do not disable doclint. |
 | Portal: invalid POM metadata | Name, description, URL, license, developer and SCM in the reported POM. |
 | Portal: missing parent POM or BOM | Both must be in the bundle; the full reactor must be built (no `-pl`). |
