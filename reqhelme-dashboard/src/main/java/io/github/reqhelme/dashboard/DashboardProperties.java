@@ -25,6 +25,23 @@ public class DashboardProperties {
     /** Requests older than this are dropped from the list. */
     private Duration maxAge = Duration.ofHours(24);
 
+    /**
+     * Share of successful requests kept in the request list, 0.0 to 1.0 (default 1.0). Failures are
+     * always kept and the endpoint statistics always count every request.
+     */
+    private double successSampleRate = 1.0;
+
+    public double getSuccessSampleRate() {
+        return successSampleRate;
+    }
+
+    public void setSuccessSampleRate(double successSampleRate) {
+        if (!(successSampleRate >= 0.0 && successSampleRate <= 1.0)) {
+            throw new IllegalArgumentException("success-sample-rate must be between 0.0 and 1.0");
+        }
+        this.successSampleRate = successSampleRate;
+    }
+
     public boolean isEnabled() {
         return enabled;
     }

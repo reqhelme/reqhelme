@@ -102,6 +102,20 @@ class DashboardTest {
         assertThat(recorder.overview().series()).hasSize(DiagnosticsRecorder.MAX_SERIES + 1);
     }
 
+    @Test
+    void samplingKeepsFailuresAndCountsEverything() {
+        DiagnosticsRecorder recorder = new DiagnosticsRecorder(100, null, Clock.systemUTC(), 0.0);
+        for (int i = 0; i < 10; i++) {
+            recorder.onComplete(summary("ok" + i, "c", RequestSummary.Outcome.SUCCESS, 1));
+        }
+        recorder.onComplete(summary("bad", "c", RequestSummary.Outcome.TIMEOUT, 1));
+        DiagnosticsRecorder.Overview overview = recorder.overview();
+        assertThat(overview.total().count()).isEqualTo(11);
+        assertThat(overview.retained()).isEqualTo(1);
+        assertThat(overview.sampledOut()).isEqualTo(10);
+        assertThat(recorder.request("bad")).isPresent();
+    }
+
     private final WebApplicationContextRunner runner = new WebApplicationContextRunner(
             AnnotationConfigWebApplicationContext::new)
             .withConfiguration(AutoConfigurations.of(ReqHelmeAutoConfiguration.class,

@@ -1,6 +1,7 @@
 package io.github.reqhelme.client.observe;
 
 import java.util.Objects;
+import java.util.concurrent.ThreadLocalRandom;
 
 /** Writes request summaries according to {@link LoggingOptions}. */
 public final class LoggingObserver implements RequestObserver {
@@ -25,6 +26,20 @@ public final class LoggingObserver implements RequestObserver {
         return options.redactor();
     }
 
+    /** At or above the slow threshold; without one, nothing counts as slow. */
+    private boolean slow(RequestSummary summary) {
+        return options.slowThreshold() != null && summary.elapsed().compareTo(options.slowThreshold()) >= 0;
+    }
+
+    /** Fast successes: none when a slow threshold is set, otherwise the configured share. */
+    private boolean sampled() {
+        if (options.slowThreshold() != null) {
+            return false;
+        }
+        double rate = options.successSampleRate();
+        return rate >= 1.0 || rate > 0.0 && ThreadLocalRandom.current().nextDouble() < rate;
+    }
+
     @Override
     public boolean wantsHeaders() {
         return options.detail() == LoggingOptions.Detail.HEADERS;
@@ -33,7 +48,7 @@ public final class LoggingObserver implements RequestObserver {
     @Override
     public void onComplete(RequestSummary summary) {
         boolean failed = summary.outcome() != RequestSummary.Outcome.SUCCESS;
-        if (!failed && options.slowThreshold() != null && summary.elapsed().compareTo(options.slowThreshold()) < 0) {
+        if (!failed && !slow(summary) && !sampled()) {
             return;
         }
         System.Logger.Level level = failed ? System.Logger.Level.WARNING : System.Logger.Level.INFO;

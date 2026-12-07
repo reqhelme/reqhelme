@@ -24,7 +24,8 @@ public class ReqHelmeDashboardAutoConfiguration {
 
     @Bean
     public DiagnosticsRecorder reqHelmeDiagnosticsRecorder(DashboardProperties properties) {
-        return new DiagnosticsRecorder(properties.getMaxRetainedRequests(), properties.getMaxAge(), Clock.systemUTC());
+        return new DiagnosticsRecorder(properties.getMaxRetainedRequests(), properties.getMaxAge(), Clock.systemUTC(),
+                properties.getSuccessSampleRate());
     }
 
     /** Records every Spring-managed client's requests. */

@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
 
 /**
@@ -40,15 +41,26 @@ public final class DiagnosticsRecorder implements RequestObserver {
     private final Map<String, Series> series = new LinkedHashMap<>();
     private final Series total = new Series(null, null);
     private long dropped;
+    private long sampledOut;
+    private final double successSampleRate;
     private final Instant startedAt;
 
     public DiagnosticsRecorder(int maxRetained, Duration maxAge, Clock clock) {
+        this(maxRetained, maxAge, clock, 1.0);
+    }
+
+    /** @param successSampleRate share of successful requests kept in the list; statistics count all */
+    public DiagnosticsRecorder(int maxRetained, Duration maxAge, Clock clock, double successSampleRate) {
         if (maxRetained < 1) {
             throw new IllegalArgumentException("maxRetained must be >= 1");
+        }
+        if (!(successSampleRate >= 0.0 && successSampleRate <= 1.0)) {
+            throw new IllegalArgumentException("successSampleRate must be between 0.0 and 1.0");
         }
         this.maxRetained = maxRetained;
         this.maxAge = maxAge;
         this.clock = clock;
+        this.successSampleRate = successSampleRate;
         this.startedAt = clock.instant();
     }
 
@@ -56,11 +68,17 @@ public final class DiagnosticsRecorder implements RequestObserver {
     public void onComplete(RequestSummary summary) {
         String client = summary.clientName() == null ? UNNAMED_CLIENT : summary.clientName();
         String endpoint = summary.method() + " " + (summary.uriTemplate() == null ? NO_TEMPLATE : summary.uriTemplate());
+        boolean keep = summary.outcome() != RequestSummary.Outcome.SUCCESS || successSampleRate >= 1.0
+                || ThreadLocalRandom.current().nextDouble() < successSampleRate;
         synchronized (this) {
-            recent.addFirst(summary);
-            while (recent.size() > maxRetained) {
-                recent.removeLast();
-                dropped++;
+            if (keep) {
+                recent.addFirst(summary);
+                while (recent.size() > maxRetained) {
+                    recent.removeLast();
+                    dropped++;
+                }
+            } else {
+                sampledOut++;
             }
             total.record(summary);
             String key = client + "|" + endpoint;
@@ -84,7 +102,8 @@ public final class DiagnosticsRecorder implements RequestObserver {
         for (Series s : series.values()) {
             views.add(s.view());
         }
-        return new Overview(startedAt, clock.instant(), total.view(), views, recent.size(), maxRetained, dropped);
+        return new Overview(startedAt, clock.instant(), total.view(), views, recent.size(), maxRetained, dropped,
+                sampledOut, successSampleRate);
     }
 
     /** Newest first, filtered, paginated. */
@@ -136,7 +155,7 @@ public final class DiagnosticsRecorder implements RequestObserver {
 
     /** Dashboard overview. */
     public record Overview(Instant startedAt, Instant now, SeriesView total, List<SeriesView> series, int retained,
-                           int maxRetained, long dropped) {
+                           int maxRetained, long dropped, long sampledOut, double successSampleRate) {
     }
 
     private static final class Series {

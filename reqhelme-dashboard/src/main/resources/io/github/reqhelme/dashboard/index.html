@@ -46,7 +46,9 @@
 
   function renderOverview(o) {
     document.getElementById('meta').textContent =
-      `${o.total.count} requests since ${o.startedAt} · ${o.retained}/${o.maxRetained} kept · ${o.dropped} dropped · this instance only`;
+      `${o.total.count} requests since ${o.startedAt} · ${o.retained}/${o.maxRetained} kept · ${o.dropped} dropped`
+      + (o.successSampleRate < 1 ? ` · ${o.sampledOut} successes not kept (sampling ${o.successSampleRate})` : '')
+      + ' · this instance only';
     const body = document.querySelector('#series tbody'); body.replaceChildren();
     for (const s of o.series) {
       const tr = document.createElement('tr');

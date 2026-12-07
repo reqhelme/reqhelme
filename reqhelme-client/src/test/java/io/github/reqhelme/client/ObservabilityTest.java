@@ -132,4 +132,18 @@ class ObservabilityTest {
         assertThat(Redactor.sanitize("a\r\nInjected: yes\u0000")).doesNotContain("\r").doesNotContain("\n")
                 .doesNotContain("\u0000");
     }
+
+    @Test
+    void sampledLoggingAlwaysKeepsFailures() {
+        try (ReqHelmeClient client = ReqHelmeClient.builder().baseUrl(server.baseUrl())
+                .logging(captured(LogFormat.COMPACT).sampleSuccesses(0.0)).build()) {
+            for (int i = 0; i < 5; i++) {
+                client.get().uri("/ok").retrieve().body(String.class);
+            }
+            assertThatThrownBy(() -> client.get().uri("/missing").retrieve().body(String.class))
+                    .isInstanceOf(RuntimeException.class);
+        }
+        assertThat(lines).hasSize(1);
+        assertThat(lines.getFirst()).contains("/missing");
+    }
 }

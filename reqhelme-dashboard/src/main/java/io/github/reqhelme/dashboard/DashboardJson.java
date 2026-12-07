@@ -22,6 +22,8 @@ final class DashboardJson {
         sb.append("\"retained\":").append(overview.retained()).append(',');
         sb.append("\"maxRetained\":").append(overview.maxRetained()).append(',');
         sb.append("\"dropped\":").append(overview.dropped()).append(',');
+        sb.append("\"sampledOut\":").append(overview.sampledOut()).append(',');
+        sb.append("\"successSampleRate\":").append(overview.successSampleRate()).append(',');
         sb.append("\"total\":");
         series(sb, overview.total());
         sb.append(",\"series\":[");
