@@ -1,5 +1,16 @@
 # Progress
 
+## 2026-12-07 — Batch 10: Phase 11 orchestration
+
+```text
+Phase / status: IN PROGRESS. Batch 9 builds (owner report). This batch is written, not yet built.
+Covered: RequestScope (ScopedValue-bound shared deadline, cancellation, headers, attributes; wired into
+         sync and async request execution), Sequence (immutable typed chains, recover), Parallel
+         (required/optional steps, fail-fast, partial results, maxConcurrency, deadline wins),
+         OrderedExecutor (per-key FIFO, bounded keys/queues, queue timeout, HALT_KEY, eviction).
+Next: Phase 12 remote operations and idempotency.
+```
+
 ## 2026-12-07 — Batch 9: Phase 10 dashboard
 
 ```text

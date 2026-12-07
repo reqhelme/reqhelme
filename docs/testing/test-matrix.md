@@ -46,4 +46,5 @@ Status: **W** written, **R** run and passing, **P** planned.
 | OpenAPI | examples and schema-generated responses, base path from servers, required header violation -> 400 + recorded, remote $ref rejected | `OpenApiMockTest` | W |
 | Stress | JCStress for Cancellation/limiter; JMH allocation per request | — | P |
 | All later phases | per master prompt section 10 | — | P |
+| Orchestration (Phase 11) | scope deadline/headers/cancel, async capture, nested scopes, sequence recover and no step after deadline, parallel wall time, fail-fast partial results, optional steps, group deadline, nested groups without deadlock, per-key FIFO, queue timeout, halt policy, bounds, queued cancellation | `OrchestrationTest` | W |
 | End-to-end (Phase 16) | every implemented feature and the combinations in TEST_PROMPT.md §11, run against `examples/` apps on real sockets; automated vs manual vs untested reported separately | `examples/` | P |

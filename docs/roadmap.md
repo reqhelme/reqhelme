@@ -17,7 +17,7 @@ security review, and a report in `progress.md`.
 | 8 | GET cache and dedup | written (revalidation and cache adapters pending) |
 | 9 | Mocking and contracts | MockHttp and OpenAPI mock written; embedded server mode and test annotations pending |
 | 10 | Dashboard (public beta gate): `/reqhelme`, read-only, redacted, startup warning about network-level access, README note, path conflict detection | written (WebFlux variant and context-path test pending) |
-| 11 | Orchestration | — |
+| 11 | Orchestration | written: RequestScope, Sequence, Parallel, OrderedExecutor (ADR-0015) |
 | 12 | Remote operations and idempotency | — |
 | 13 | Streaming and advanced routing | — |
 | 14–15 | AI foundation and expansion | needs owner confirmation |

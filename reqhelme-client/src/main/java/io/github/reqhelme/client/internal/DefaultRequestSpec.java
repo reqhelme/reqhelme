@@ -35,12 +35,14 @@ import io.github.reqhelme.client.http.StreamingBody;
 import io.github.reqhelme.client.http.UriSchemes;
 import io.github.reqhelme.client.interceptor.ClientInterceptor;
 import io.github.reqhelme.client.interceptor.ClientRequestInitializer;
+import io.github.reqhelme.client.orchestration.RequestScope;
 import io.github.reqhelme.client.uri.UriBuilder;
 import io.github.reqhelme.core.CancellationReason;
 import io.github.reqhelme.core.Deadline;
 import io.github.reqhelme.core.DeadlineScheduler;
 import io.github.reqhelme.core.ExecutionContext;
 import io.github.reqhelme.core.ExecutionPhase;
+import io.github.reqhelme.core.Registration;
 import io.github.reqhelme.core.RemoteOutcome;
 import io.github.reqhelme.core.exception.AdmissionRejectedException;
 import io.github.reqhelme.core.exception.ConversionException;
@@ -120,6 +122,7 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
     private boolean noAuth;
     private boolean idempotent;
     private Duration recoveryBudget;
+    private RequestScope scope;
 
     DefaultRequestSpec(ClientConfig config, HttpMethod method) {
         this.config = config;
@@ -503,9 +506,31 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
 
     private <T> T execute(Type acceptType, ResponseHandler<T> handler, boolean closeResponse) {
         ResolvedGroup group = resolveGroup();
-        ExecutionContext context = ExecutionContext.start(newDeadline(), config.listener(), ExecutionPhase.ADMISSION);
+        scope = RequestScope.current().orElse(null);
+        ExecutionContext context = ExecutionContext.start(scoped(newDeadline()), config.listener(),
+                ExecutionPhase.ADMISSION);
         context.armWatchdog(DeadlineScheduler.shared());
-        return run(context, group, acceptType, handler, closeResponse);
+        Registration scopeLink = linkScope(context);
+        try {
+            return run(context, group, acceptType, handler, closeResponse);
+        } finally {
+            scopeLink.unregister();
+        }
+    }
+
+    private Deadline scoped(Deadline own) {
+        return scope == null ? own : own.earliest(scope.deadlineOn(own.clock()));
+    }
+
+    /** Cancels the request with its scope; the scope's deadline is already part of the request's. */
+    private Registration linkScope(ExecutionContext context) {
+        if (scope == null) {
+            return Registration.NOOP;
+        }
+        RequestScope owner = scope;
+        return owner.cancellation().onCancel(() -> context.cancellation().cancel(
+                owner.cancellation().reason() == CancellationReason.DEADLINE
+                        ? CancellationReason.DEADLINE : CancellationReason.PARENT));
     }
 
     /**
@@ -515,7 +540,9 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
     private <T> CompletableFuture<T> executeAsync(Type acceptType, ResponseHandler<T> handler,
                                                   BiFunction<ExecutionContext, RuntimeException, T> onFailure) {
         ResolvedGroup group = resolveGroup();
-        ExecutionContext context = ExecutionContext.start(newDeadline(), config.listener(), ExecutionPhase.QUEUED);
+        scope = RequestScope.current().orElse(null);
+        ExecutionContext context = ExecutionContext.start(scoped(newDeadline()), config.listener(),
+                ExecutionPhase.QUEUED);
         ReqHelmeFuture<T> future = new ReqHelmeFuture<>(context);
         // The caller is completed at the deadline even if the worker is stuck in user code.
         // Handlers are user code, so they run on a virtual thread rather than the shared deadline timer.
@@ -524,6 +551,8 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
                     () -> complete(future, context, mapException(context.failureFor(null), context), onFailure)));
         }
         context.armWatchdog(DeadlineScheduler.shared());
+        Registration scopeLink = linkScope(context);
+        future.whenComplete((value, failure) -> scopeLink.unregister());
 
         List<ContextPropagator.Snapshot> snapshots = captureContext();
         Executor target = executor != null ? executor : group != null ? group.executor() : config.executor();
@@ -809,6 +838,9 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
         validateTarget(target);
 
         HttpHeaders merged = config.defaultHeaders().copy();
+        if (scope != null) {
+            merged.setAll(scope.headers());
+        }
         merged.setAll(headers);
         removedHeaders.forEach(merged::remove);
 
@@ -833,6 +865,9 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
         ClientRequest.Builder builder = ClientRequest.builder(method, target)
                 .requestId(context.requestId())
                 .headers(merged);
+        if (scope != null) {
+            builder.attributes().putAll(scope.attributes());
+        }
         builder.attributes().putAll(attributes);
         if (uriTemplate != null) {
             builder.attributes().put(ClientRequest.URI_TEMPLATE_ATTRIBUTE, uriTemplate);

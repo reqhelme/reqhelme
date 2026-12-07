@@ -28,7 +28,7 @@ Status: **W** written, **T** tested, **P** planned (phase), **—** not started.
 | R03.2 | Future cancel wired to real work | 3 | W | `ReqHelmeFuture` |
 | R03.3 | Context propagation into async (ThreadLocal, MDC-style maps), restore previous | 3 | W | `ContextPropagator` |
 | R03.4 | MDC-to-header mapping, incoming header allowlists | 5 | P | |
-| R04 | Orchestration (sequences, scopes, parallel, ordered keys) | 11 | P | |
+| R04 | Orchestration (sequences, scopes, parallel, ordered keys) | 11 | W | ADR-0015 |
 | R05.1 | Bounded admission and queue per client | 4 | W (per client) | `ConcurrencyLimiter` |
 | R05.2 | Resource groups (pool, executor, limits), resolver, global limiter | 4 | W | `ResourceGroup`, `AdmissionPermits` |
 | R05.2b | Per-origin limits, priority queues, adaptive concurrency | 4 | P | |
