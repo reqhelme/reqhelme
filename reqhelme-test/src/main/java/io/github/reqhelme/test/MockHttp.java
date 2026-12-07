@@ -20,12 +20,14 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -55,6 +57,7 @@ public final class MockHttp implements HttpTransport {
     private final List<Stub> stubs = new CopyOnWriteArrayList<>();
     private final List<RecordedRequest> requests = new CopyOnWriteArrayList<>();
     private final List<RecordedRequest> unmatched = new CopyOnWriteArrayList<>();
+    private final AtomicLong sequence = new AtomicLong();
 
     private MockHttp() {
     }
@@ -90,11 +93,20 @@ public final class MockHttp implements HttpTransport {
         return new Verification(method + " " + pathTemplate, matching);
     }
 
+    /**
+     * Checks that requests happened in a given order (other requests may come in between):
+     * {@code mock.inOrder().verify(POST, "/orders").verify(GET, "/orders/{id}")}.
+     */
+    public InOrder inOrder() {
+        return new InOrder(requests());
+    }
+
     /** Removes all stubs and recorded requests. */
     public void reset() {
         stubs.clear();
         requests.clear();
         unmatched.clear();
+        sequence.set(0);
     }
 
     @Override
@@ -115,7 +127,7 @@ public final class MockHttp implements HttpTransport {
     public ClientResponse execute(ClientRequest request, ExecutionContext context) throws IOException {
         context.checkActive();
         RecordedRequest recorded = new RecordedRequest(request.method(), request.uri(), request.headers(),
-                body(request.body()));
+                body(request.body()), context.attempts(), Instant.now(), 0);
         MockResponse response = resolve(recorded);
         if (response == null) {
             throw new MockMismatchException(mismatchMessage(recorded), context.requestId());
@@ -132,7 +144,8 @@ public final class MockHttp implements HttpTransport {
     }
 
     /** Records the request and returns the matching stub's next response, or {@code null} if none matches. */
-    MockResponse resolve(RecordedRequest recorded) {
+    MockResponse resolve(RecordedRequest received) {
+        RecordedRequest recorded = received.withSequence(sequence.incrementAndGet());
         requests.add(recorded);
         Stub stub = find(recorded);
         if (stub == null) {

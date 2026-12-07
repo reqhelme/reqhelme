@@ -131,7 +131,9 @@ final class ClientPropertiesApplier {
         b = retry(b, properties.getRetry(), parent == null ? null : parent.getRetry());
         b = circuitBreaker(b, properties.getCircuitBreaker(), parent == null ? null : parent.getCircuitBreaker());
         b = rateLimit(b, properties.getRateLimit(), parent == null ? null : parent.getRateLimit(), path);
-        b = auth(b, properties.getAuth(), path + ".auth", allowCredentials);
+        String transport = properties.getTransport() != null ? properties.getTransport()
+                : parent == null ? null : parent.getTransport();
+        b = auth(b, properties.getAuth(), path + ".auth", allowCredentials, transport);
         if (properties.getMaxConcurrentRequestsPerOrigin() != null) {
             b = b.maxConcurrentRequestsPerOrigin(properties.getMaxConcurrentRequestsPerOrigin());
         }
@@ -332,7 +334,7 @@ final class ClientPropertiesApplier {
     }
 
     private ReqHelmeClient.Builder auth(ReqHelmeClient.Builder builder, ReqHelmeProperties.Auth auth, String path,
-                                        boolean allowCredentials) {
+                                        boolean allowCredentials, String transport) {
         if (auth == null || !auth.isConfigured()) {
             return builder;
         }
@@ -368,6 +370,10 @@ final class ClientPropertiesApplier {
             }
             if (oauth2.getAudience() != null) {
                 source.audience(oauth2.getAudience());
+            }
+            if (transport != null) {
+                source.client(ReqHelmeClient.builder()
+                        .transport(bean(transport, HttpTransport.class, path + ".oauth2 (transport)")).build());
             }
             provider = io.github.reqhelme.client.auth.Auth.tokens(source.build());
         }

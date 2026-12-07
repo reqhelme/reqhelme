@@ -28,6 +28,9 @@ until 1.0.0 the public API may change between minor versions.
 - Test support: verification filters, `RecordingObserver`, `MockResponse.oauth2Token`, and a
   `transport` property to put a `MockHttp` behind Spring-managed clients.
 - `Sequence.executeAsync` with context propagators.
+- `AuthenticationException.getTokenEndpointStatus()`; recorded mock requests carry attempt,
+  time and sequence; `MockHttp.inOrder()`; `auth.oauth2` clients fetch tokens through the
+  configured `transport`.
 
 ### Changed
 

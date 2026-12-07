@@ -658,7 +658,7 @@ What a mapper can inspect:
 | Timeout | `ReqHelmeTimeoutException` | `getKind()`, `getLimit()`, `getElapsed()`, `getRemoteOutcome()` (`NOT_SENT` or `UNKNOWN`) |
 | Network | `TransportException` | `getKind()` (DNS, connect, TLS, I/O), `getRemoteOutcome()` |
 | Body conversion | `ConversionException` | `getDirection()` (serialize or deserialize) |
-| Token endpoint | `AuthenticationException` | the token endpoint failure as `getCause()` |
+| Token endpoint | `AuthenticationException` | `getTokenEndpointStatus()` (e.g. 400, 429), the failure as `getCause()` |
 | Circuit breaker open | `CircuitBreakerOpenException` | `getBreakerName()` |
 | Rate limit, admission | `RateLimitedException`, `AdmissionRejectedException` | `getLimiterName()` on admission rejections |
 
@@ -1501,7 +1501,14 @@ mock.verify(HttpMethod.GET, "/rates").atLeast(2).requests();   // the RecordedRe
 ```
 
 Retry counts are the number of matching requests. Every recorded request has the final headers as
-sent, after authentication, header providers and interceptors.
+sent, after authentication, header providers and interceptors, plus `attempt()` (1 for the first
+send, 2 for the first retry), `receivedAt()` and `sequence()` (its position among all requests).
+
+```java
+mock.inOrder()
+        .verify(HttpMethod.POST, "/oauth/token")      // token first
+        .verify(HttpMethod.GET, "/orders/{id}");      // then the call; other requests may come in between
+```
 
 ### Outcomes, attempts and fallbacks
 
@@ -1571,8 +1578,8 @@ class OrderServiceTest {
 
 `MockHttp` ignores transport settings such as `connect-timeout` and `ssl`, so the application's
 configuration still loads. Set `transport` per client (`reqhelme.clients.<name>.transport`) to mock
-only some downstream services. Tokens fetched through `auth.oauth2` properties use their own client;
-in tests, configure `auth.provider` with a provider built on the mock as shown above.
+only some downstream services. Tokens of `auth.oauth2` clients are fetched through the same
+transport, so stub the token endpoint on the mock as well.
 
 ### OpenAPI / Swagger mocks
 

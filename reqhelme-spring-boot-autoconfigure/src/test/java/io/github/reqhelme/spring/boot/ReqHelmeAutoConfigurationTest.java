@@ -344,4 +344,25 @@ class ReqHelmeAutoConfigurationTest {
             return MockHttp.create();
         }
     }
+
+    @Test
+    void propertyConfiguredOAuth2UsesTheMockTransportToo() {
+        runner.withPropertyValues(
+                        "reqhelme.defaults.transport=mockHttp",
+                        "reqhelme.clients.orders.base-url=http://orders.test",
+                        "reqhelme.clients.orders.auth.oauth2.token-uri=http://idp.test/oauth/token",
+                        "reqhelme.clients.orders.auth.oauth2.client-id=app",
+                        "reqhelme.clients.orders.auth.oauth2.client-secret=secret")
+                .withUserConfiguration(MockTransportConfiguration.class)
+                .run(context -> {
+                    MockHttp mock = context.getBean(MockHttp.class);
+                    mock.on(HttpMethod.POST, "/oauth/token")
+                            .respond(MockResponse.oauth2Token("mock-token", Duration.ofMinutes(5)));
+                    mock.on(HttpMethod.GET, "/orders").respond(MockResponse.text(200, "[]"));
+                    ReqHelmeClient orders = context.getBean(ReqHelmeClients.class).get("orders");
+                    assertThat(orders.get().uri("/orders").retrieve().body(String.class)).isEqualTo("[]");
+                    mock.inOrder().verify(HttpMethod.POST, "/oauth/token").verify(HttpMethod.GET, "/orders");
+                    mock.verify(HttpMethod.GET, "/orders").withHeader("Authorization", "Bearer mock-token").times(1);
+                });
+    }
 }

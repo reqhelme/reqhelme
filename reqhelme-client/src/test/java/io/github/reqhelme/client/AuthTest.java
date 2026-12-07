@@ -213,4 +213,17 @@ class AuthTest {
                     .satisfies(e -> assertThat(e.toString()).doesNotContain("leak").doesNotContain("bad"));
         }
     }
+
+    @Test
+    void tokenEndpointStatusIsAvailableOnFailures() {
+        idp.respond("/rejecting-token", 400, "application/json", "{\"error\":\"invalid_client\"}");
+        OAuth2ClientCredentials source = OAuth2ClientCredentials.builder(URI.create(idp.url("/rejecting-token")))
+                .clientId("app").clientSecret("wrong").build();
+        try (ReqHelmeClient client = ReqHelmeClient.builder().baseUrl(api.baseUrl())
+                .auth(Auth.tokens(source)).build()) {
+            assertThatThrownBy(() -> client.get().uri("/me").retrieve().body(String.class))
+                    .isInstanceOfSatisfying(AuthenticationException.class,
+                            e -> assertThat(e.getTokenEndpointStatus()).hasValue(400));
+        }
+    }
 }
