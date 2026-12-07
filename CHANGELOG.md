@@ -28,6 +28,8 @@ until 1.0.0 the public API may change between minor versions.
 - Test support: verification filters, `RecordingObserver`, `MockResponse.oauth2Token`, and a
   `transport` property to put a `MockHttp` behind Spring-managed clients.
 - `Sequence.executeAsync` with context propagators.
+- `RuntimePolicies`: change timeout, retry, circuit breaker, rate limit and concurrency limit of
+  running clients with validated, atomic updates and change listeners.
 
 ### Changed
 
