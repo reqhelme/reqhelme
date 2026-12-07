@@ -34,7 +34,7 @@ final class TokenRequests {
         return spec.exchange((request, response) -> {
             int status = response.status().value();
             if (status / 100 != 2) {
-                throw new IOException("Token endpoint returned HTTP " + status);
+                throw new TokenEndpointException(status);
             }
             byte[] bytes = response.body().readNBytes(MAX_TOKEN_RESPONSE_BYTES + 1);
             if (bytes.length > MAX_TOKEN_RESPONSE_BYTES) {

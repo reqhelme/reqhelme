@@ -8,7 +8,7 @@ streaming and readable diagnostics.
 This guide gets you from zero to working requests in a few minutes. For every option, default and
 extension point see the [complete reference](COMPLETE_REFERENCE.md).
 
-> **Version:** `1.0.0`, for Java 21+ and Spring Boot 4.1. AI integration is not part of this version.
+> **Version:** `1.1.0`, for Java 21+ and Spring Boot 4.2. AI integration is not part of this version.
 
 ## Contents
 
@@ -39,7 +39,7 @@ ReqHelme handles these by default or with one line:
 | Downstream is slow | Fallback to the last good GET response, circuit breaker, rate limiter, hedging |
 | Hard to see what happened | One readable log line per request, timings per phase, a built-in dashboard |
 
-It runs on **Java 21 or newer**, with **Spring Boot 4.1** for the Spring integration. The core works in any
+It runs on **Java 21 or newer**, with **Spring Boot 4.2** for the Spring integration. The core works in any
 Java application without Spring.
 
 ## 2. Installation
@@ -56,7 +56,7 @@ Add the starter. It brings the client, JSON support (Jackson 3), metrics and aut
         <dependency>
             <groupId>io.github.reqhelme</groupId>
             <artifactId>reqhelme-bom</artifactId>
-            <version>1.0.0</version>
+            <version>1.1.0</version>
             <type>pom</type>
             <scope>import</scope>
         </dependency>
@@ -75,7 +75,7 @@ Add the starter. It brings the client, JSON support (Jackson 3), metrics and aut
 
 ```kotlin
 dependencies {
-    implementation(platform("io.github.reqhelme:reqhelme-bom:1.0.0"))
+    implementation(platform("io.github.reqhelme:reqhelme-bom:1.1.0"))
     implementation("io.github.reqhelme:reqhelme-spring-boot-starter")
 }
 ```

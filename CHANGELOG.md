@@ -1,9 +1,28 @@
 # Changelog
 
 All notable changes are listed here. The project follows [Semantic Versioning](https://semver.org/).
-Each minor version targets one Spring Boot line (1.0.x: Spring Boot 4.1).
+Each minor version targets one Spring Boot line (1.0.x: Spring Boot 4.1, 1.1.x: Spring Boot 4.2).
 
 ## [Unreleased]
+
+## [1.1.0] - 2026-12-07
+
+Targets Spring Boot 4.2 (Spring Framework 7.1, Micrometer 1.18).
+
+### Added
+
+- Shared token caches: `Auth.sharedTokens` with a `SharedTokenStore` lets application instances
+  reuse one access token; `SpringCacheTokenStore` and `auth.oauth2.shared-cache` for Spring.
+- `RuntimePolicies`: change timeout, retry, circuit breaker, rate limit and concurrency limit of
+  running clients with validated, atomic updates and change listeners; `runtime-policies` property.
+- Webhooks: `WebhookVerifier` (HMAC signatures with key rotation, timestamp tolerance, replay
+  protection, size limit), `OperationCallbacks` to settle remote operations from callbacks, and
+  `OperationStore` to resume pending operations after a restart.
+- WebSocket client: `WebSocketConnector` with handshake authentication, connect and idle timeouts,
+  message size limits, backpressure and time-bounded sends.
+- `AuthenticationException.getTokenEndpointStatus()` and `TokenEndpointException`.
+- Test support: recorded requests carry attempt number, receive time and sequence;
+  `MockHttp.inOrder()`; `auth.oauth2` clients fetch tokens through the configured `transport`.
 
 ## [1.0.0] - 2026-12-07
 

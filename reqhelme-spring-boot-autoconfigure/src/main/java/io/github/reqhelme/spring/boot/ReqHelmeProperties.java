@@ -141,6 +141,9 @@ public class ReqHelmeProperties {
          */
         private String transport;
 
+        /** Name of a {@code RuntimePolicies} bean whose overrides the client follows while running. */
+        private String runtimePolicies;
+
         /** Names of {@code HeaderProvider} beans applied to every request of the client. */
         private List<String> headerProviders;
 
@@ -342,6 +345,14 @@ public class ReqHelmeProperties {
 
         public void setTransport(String transport) {
             this.transport = transport;
+        }
+
+        public String getRuntimePolicies() {
+            return runtimePolicies;
+        }
+
+        public void setRuntimePolicies(String runtimePolicies) {
+            this.runtimePolicies = runtimePolicies;
         }
 
         public List<String> getHeaderProviders() {
@@ -644,6 +655,15 @@ public class ReqHelmeProperties {
 
         private String audience;
 
+        /**
+         * Name of a Spring cache (e.g. Redis-backed) through which application instances share the
+         * access token. Requires a unique {@code CacheManager} bean.
+         */
+        private String sharedCache;
+
+        /** Key in the shared cache; defaults to a hash of token URI, client id, scopes and audience. */
+        private String sharedCacheKey;
+
         public String getTokenUri() {
             return tokenUri;
         }
@@ -682,6 +702,22 @@ public class ReqHelmeProperties {
 
         public void setAudience(String audience) {
             this.audience = audience;
+        }
+
+        public String getSharedCache() {
+            return sharedCache;
+        }
+
+        public void setSharedCache(String sharedCache) {
+            this.sharedCache = sharedCache;
+        }
+
+        public String getSharedCacheKey() {
+            return sharedCacheKey;
+        }
+
+        public void setSharedCacheKey(String sharedCacheKey) {
+            this.sharedCacheKey = sharedCacheKey;
         }
     }
 

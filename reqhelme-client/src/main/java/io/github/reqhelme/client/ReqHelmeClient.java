@@ -24,6 +24,7 @@ import io.github.reqhelme.client.resilience.CircuitBreakerPolicy;
 import io.github.reqhelme.client.resilience.HedgePolicy;
 import io.github.reqhelme.client.resilience.RateLimitPolicy;
 import io.github.reqhelme.client.resilience.RetryPolicy;
+import io.github.reqhelme.client.resilience.RuntimePolicies;
 import io.github.reqhelme.client.interceptor.ClientRequestInitializer;
 import io.github.reqhelme.client.interceptor.HeaderProvider;
 import io.github.reqhelme.client.internal.DefaultClientBuilder;
@@ -288,6 +289,13 @@ public interface ReqHelmeClient extends AutoCloseable {
          * replaces {@code maxConcurrentRequests}. See {@link AdaptiveConcurrencyPolicy}.
          */
         Builder adaptiveConcurrency(AdaptiveConcurrencyPolicy policy);
+
+        /**
+         * Policies that can be changed while the client runs (timeout, retry, circuit breaker, rate
+         * limit, concurrency limit). Overrides replace this builder's settings until cleared. See
+         * {@link RuntimePolicies}.
+         */
+        Builder runtimePolicies(RuntimePolicies policies);
 
         /**
          * Limits concurrent sends per origin ({@code scheme://host:port}), counted per physical send

@@ -8,6 +8,7 @@ import io.github.reqhelme.client.observe.Redactor;
 import io.github.reqhelme.client.observe.RequestObserver;
 import io.github.reqhelme.client.observe.RequestSummary;
 import io.github.reqhelme.client.resilience.HedgePolicy;
+import io.github.reqhelme.client.resilience.RateLimiter;
 import io.github.reqhelme.client.resilience.RetryPolicy;
 import io.github.reqhelme.client.RequestResult;
 import io.github.reqhelme.client.auth.AuthProvider;
@@ -531,7 +532,10 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
     }
 
     private Duration totalTimeout() {
-        return timeout != null ? timeout : config.timeout();
+        if (timeout != null) {
+            return timeout;
+        }
+        return config.runtime() != null ? config.runtime().current().timeout() : config.timeout();
     }
 
     /** Primary deadline: the total timeout minus any reserved recovery budget. */
@@ -1071,11 +1075,15 @@ final class DefaultRequestSpec implements ReqHelmeClient.RequestBodyUriSpec {
                         new Chain(context, transport, index + 1, nonRepeatableSent, state));
             }
             AuthProvider auth = effectiveAuth(request.uri());
-            RetryPolicy retry = requestRetry != null ? requestRetry : config.retryPolicy();
+            RuntimePolicyState.Effective runtime = config.runtime() == null ? null : config.runtime().current();
+            RetryPolicy retry = requestRetry != null ? requestRetry
+                    : runtime != null ? runtime.retry() : config.retryPolicy();
+            BreakerRegistry breakers = runtime != null ? runtime.breakers() : config.breakers();
+            RateLimiter rateLimiter = runtime != null ? runtime.rateLimiter() : config.rateLimiter();
             HedgePolicy hedge = effectiveHedge(request);
             ResponseCaching.NetworkFactory networks = outgoing -> {
                 Hedging.Leg attempts = ctx -> Attempts.execute(outgoing, ctx, retry, config.retryBudget(),
-                        idempotent, config.breakers(), config.rateLimiter(), auth,
+                        idempotent, breakers, rateLimiter, auth,
                         sent -> sendFollowingRedirects(ctx, sent));
                 return hedge == null ? attempts::send
                         : ctx -> Hedging.execute(ctx, hedge, config.hedgeBudgets().forPolicy(hedge), attempts);

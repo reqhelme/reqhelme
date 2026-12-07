@@ -22,6 +22,7 @@ import io.github.reqhelme.client.resilience.RateLimitPolicy;
 import io.github.reqhelme.client.resilience.RateLimiter;
 import io.github.reqhelme.client.resilience.RetryBudget;
 import io.github.reqhelme.client.resilience.RetryPolicy;
+import io.github.reqhelme.client.resilience.RuntimePolicies;
 import io.github.reqhelme.client.convert.BodyConverter;
 import io.github.reqhelme.client.convert.ConverterRegistry;
 import io.github.reqhelme.client.error.ExceptionHandlers;
@@ -110,6 +111,7 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
         HedgePolicy hedgePolicy;
         AdaptiveConcurrencyPolicy adaptiveConcurrency;
         int maxConcurrentPerOrigin;
+        RuntimePolicies runtimePolicies;
         AuthProvider auth;
         List<String> authHosts = List.of();
         ResponseCache responseCache;
@@ -156,6 +158,7 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
             copy.hedgePolicy = hedgePolicy;
             copy.adaptiveConcurrency = adaptiveConcurrency;
             copy.maxConcurrentPerOrigin = maxConcurrentPerOrigin;
+            copy.runtimePolicies = runtimePolicies;
             copy.auth = auth;
             copy.authHosts = authHosts;
             copy.responseCache = responseCache;
@@ -523,6 +526,11 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
     }
 
     @Override
+    public ReqHelmeClient.Builder runtimePolicies(RuntimePolicies policies) {
+        return with(b -> b.runtimePolicies = policies);
+    }
+
+    @Override
     public ReqHelmeClient.Builder maxConcurrentRequestsPerOrigin(int max) {
         if (max < 1) {
             throw new IllegalArgumentException("maxConcurrentRequestsPerOrigin must be >= 1");
@@ -632,6 +640,9 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
         if (state.adaptiveConcurrency != null) {
             observers = append(observers, new AdaptiveLimitController(state.adaptiveConcurrency, clientLimiter));
         }
+        BreakerRegistry breakers = state.circuitBreaker == null ? null
+                : new BreakerRegistry(state.name, state.circuitBreaker, state.clock);
+        RateLimiter rateLimiter = state.rateLimit == null ? null : new RateLimiter(state.rateLimit, state.clock);
         ClientConfig config = new ClientConfig(
                 state.name,
                 factory,
@@ -660,9 +671,8 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
                 observers,
                 state.retryPolicy,
                 retryBudget(),
-                state.circuitBreaker == null ? null
-                        : new BreakerRegistry(state.name, state.circuitBreaker, state.clock),
-                state.rateLimit == null ? null : new RateLimiter(state.rateLimit, state.clock),
+                breakers,
+                rateLimiter,
                 authBinding(),
                 state.responseCache != null ? state.responseCache : InMemoryResponseCache.create(),
                 new Deduplicator(),
@@ -672,6 +682,8 @@ public final class DefaultClientBuilder implements ReqHelmeClient.Builder {
                         ? new OriginLimits(state.maxConcurrentPerOrigin, state.maxQueuedRequests) : null,
                 state.listener,
                 state.clock,
+                state.runtimePolicies == null ? null : new RuntimePolicyState(state.runtimePolicies, state.name,
+                        state.clock, state.timeout, state.retryPolicy, breakers, rateLimiter, clientLimiter),
                 this);
         return new DefaultReqHelmeClient(config);
     }

@@ -1,6 +1,6 @@
 # ReqHelme complete reference
 
-The authoritative description of ReqHelme `1.0.0`: every module, feature, configuration
+The authoritative description of ReqHelme `1.1.0`: every module, feature, configuration
 property, default and extension contract. It is written from the implementation. Where something
 is planned but not implemented, this document says so.
 
@@ -94,7 +94,7 @@ The API mirrors Spring Framework 7 `RestClient`. Underneath it does not use `Res
   Spring support is a separate module, and Spring Security is never a dependency (enforced at
   build time).
 
-Supported: Java 21 and newer (built and tested on 21 and 25), Spring Boot 4.1 / Spring Framework 7.0, Jackson 3.1, Micrometer 1.17.
+Supported: Java 21 and newer (built and tested on 21 and 25), Spring Boot 4.2 / Spring Framework 7.1, Jackson 3.1, Micrometer 1.18.
 
 ### Modules
 
@@ -658,7 +658,7 @@ What a mapper can inspect:
 | Timeout | `ReqHelmeTimeoutException` | `getKind()`, `getLimit()`, `getElapsed()`, `getRemoteOutcome()` (`NOT_SENT` or `UNKNOWN`) |
 | Network | `TransportException` | `getKind()` (DNS, connect, TLS, I/O), `getRemoteOutcome()` |
 | Body conversion | `ConversionException` | `getDirection()` (serialize or deserialize) |
-| Token endpoint | `AuthenticationException` | the token endpoint failure as `getCause()` |
+| Token endpoint | `AuthenticationException` | `getTokenEndpointStatus()` (e.g. 400, 429), the failure as `getCause()` |
 | Circuit breaker open | `CircuitBreakerOpenException` | `getBreakerName()` |
 | Rate limit, admission | `RateLimitedException`, `AdmissionRejectedException` | `getLimiterName()` on admission rejections |
 
@@ -924,6 +924,39 @@ ReqHelmeClient client = ReqHelmeClient.builder()
 - The bulkhead permit is released when response headers arrive.
 - Use either these or the native breaker and rate limiter for the same concern, not both.
 
+### Changing policies at runtime
+
+`RuntimePolicies` lets you change a running client's timeout, retry, circuit breaker, rate limit and
+concurrency limit, for example from a configuration service, an admin endpoint or a feature flag,
+without rebuilding the client:
+
+```java
+RuntimePolicies policies = RuntimePolicies.create();
+ReqHelmeClient client = ReqHelmeClient.builder().baseUrl(url).runtimePolicies(policies).build();
+
+policies.update(p -> p
+        .timeout(Duration.ofSeconds(2))
+        .retry(RetryPolicy.defaults().maxAttempts(2))       // RetryPolicy.NONE turns retries off
+        .rateLimit(RateLimitPolicy.of(20, Duration.ofSeconds(1)))
+        .maxConcurrentRequests(20));
+policies.update(p -> p.noCircuitBreaker());
+policies.reset();                                          // back to the client's own settings
+
+policies.addListener((previous, current) -> audit.log("policies v" + current.version(), current));
+```
+
+- An update is validated completely and published as one immutable snapshot; a request never sees
+  half of an update, and an invalid update publishes nothing.
+- A request reads the timeout when it starts and the retry, breaker and rate limit when it is sent.
+  Settings on a single request (`.timeout(...)`, `.retry(...)`) still take precedence.
+- A new circuit breaker or rate limit starts with fresh state. A lower concurrency limit lets running
+  requests finish; a higher one admits waiting requests right away. With adaptive concurrency, the
+  controller continues from the new limit. Resource groups keep their own limits.
+- One `RuntimePolicies` can drive several clients; each keeps its own breaker and limiter state.
+- Listeners receive the previous and the new snapshot of every change, for audit logs and metrics.
+- With Spring, declare a `RuntimePolicies` bean and reference it per client:
+  `reqhelme.clients.<name>.runtime-policies: paymentPolicies`.
+
 ---
 
 ## Authentication
@@ -986,6 +1019,36 @@ YAML (per client only; credentials are rejected in `reqhelme.defaults`):
 `auth.bearer-token`, `auth.basic.username|password`,
 `auth.oauth2.token-uri|client-id|client-secret|scopes|audience`, `auth.provider` (an
 `AuthProvider` bean name) and `auth.hosts`.
+
+### Sharing tokens between instances
+
+By default each application instance fetches and caches its own token. With many instances, or a
+token endpoint with strict rate limits, they can share one token through a store you already run
+(Redis, Hazelcast, a database):
+
+```java
+SharedTokenStore store = new SpringCacheTokenStore(cacheManager.getCache("tokens"));   // or your own
+AuthProvider auth = Auth.sharedTokens(oauth2Source, store, "orders-client");
+```
+
+```yaml
+reqhelme.clients.orders.auth.oauth2:
+  token-uri: https://login.example.com/oauth/token
+  client-id: ${ORDERS_CLIENT_ID}
+  client-secret: ${ORDERS_CLIENT_SECRET}
+  shared-cache: tokens            # a cache of the application's unique CacheManager
+```
+
+- A stored token is used while more than twice `refreshBefore` (60 s by default) of its lifetime
+  remains; otherwise the instance fetches a new one and stores it for the others.
+- A token rejected with 401 is removed from the store (only if no newer token replaced it) before
+  the request is replayed.
+- Only the access token and its expiry are stored, never refresh tokens or client secrets. The
+  default key is a SHA-256 hash of token URI, client id, scopes and audience
+  (`auth.oauth2.shared-cache-key` overrides it).
+- Instances that fetch at the same moment may each get a token; there is no cross-instance lock.
+- Store failures count as a miss, so an unavailable store never breaks requests.
+- Tokens are bearer credentials: restrict and, where possible, encrypt the store.
 
 ### HMAC request signing
 
@@ -1347,8 +1410,51 @@ r.path();   // DIRECT, RECONCILED or RESUBMITTED
   one more attempt. Still unknown after the lookups raises `UnknownOutcomeException`.
 - The lookup budget runs inside the current scope, so reserve it there.
 
-Webhook/callback receivers and persistence of operation state are not provided; store
-`statusUri()` and use `resume`.
+### Webhooks and callbacks
+
+Many providers report completion with a webhook instead of (or as well as) a status resource.
+`WebhookVerifier` checks a delivery before your code trusts it, and `OperationCallbacks` lets it
+finish the matching `RemoteOperation` right away.
+
+```java
+WebhookVerifier verifier = WebhookVerifier.builder()
+        .signatureHeader("X-Signature").signaturePrefix("sha256=")   // hex HMAC-SHA256 by default
+        .secret(() -> secrets.current()).secret(() -> secrets.previous())   // rotation
+        .timestampHeader("X-Timestamp")                              // epoch seconds, 5 min tolerance
+        .signedPayload(WebhookVerifier.SignedPayload.TIMESTAMP_DOT_BODY)
+        .idHeader("X-Delivery-Id").replayGuard(InMemoryReplayGuard.create(100_000))
+        .build();
+
+OperationCallbacks callbacks = OperationCallbacks.create(operationStore);   // store optional
+
+// when submitting
+RemoteOperation<Job> op = RemoteOperation.submit(client, request, policy);
+callbacks.register(jobId, op);
+
+// in your webhook endpoint (Spring MVC shown; any framework works)
+@PostMapping("/webhooks/jobs")
+ResponseEntity<Void> jobEvent(@RequestHeader HttpHeaders headers, @RequestBody byte[] body) {
+    try {
+        VerifiedWebhook webhook = verifier.verify(toReqHelme(headers), body);
+        callbacks.signal(parseJobId(webhook.body()));
+        return ResponseEntity.noContent().build();
+    } catch (WebhookVerificationException e) {
+        return ResponseEntity.status(401).build();
+    }
+}
+```
+
+- Verification uses the raw body bytes, compares signatures in constant time, accepts any configured
+  secret during a rotation, rejects deliveries outside the timestamp tolerance and repeated delivery
+  ids, and refuses bodies over `maxBodyBytes` (1 MiB) before hashing. `WebhookVerificationException`
+  carries a `Reason` and never the body or secrets.
+- With several instances, use a shared `ReplayGuard` (for example Redis `SET NX` with expiry).
+- A callback is a hint, not the result: `signal` polls the operation's status resource at once on a
+  virtual thread and the operation settles from that answer. A forged callback cannot complete an
+  operation; it only causes one extra poll.
+- With an `OperationStore`, registered operations are saved (key, status URI, time) and removed
+  when they settle. After a restart, `callbacks.restore(client, policy)` resumes them.
+- At most 10 000 operations are pending per `OperationCallbacks` by default.
 
 ---
 
@@ -1392,7 +1498,44 @@ try (EventStream<Price> prices = NdJson.open(client.get().uri("/prices.ndjson"),
   after `200` are ordinary events.
 
 Binary downloads: `exchange((req, res) -> copy(res.body()), true)` or `body(byte[].class)` for
-small ones. Streaming uploads: `body(StreamingBody)`. WebSocket is not supported.
+small ones. Streaming uploads: `body(StreamingBody)`.
+
+### WebSocket
+
+```java
+WebSocketConnector connector = WebSocketConnector.builder()
+        .auth(Auth.tokens(oauth2))                   // any AuthProvider; applied to the handshake
+        .headerProvider(correlationHeaders)
+        .connectTimeout(Duration.ofSeconds(5))       // TCP connect plus handshake
+        .idleTimeout(Duration.ofSeconds(60))         // nothing received for this long closes it
+        .maxMessageBytes(256 * 1024)
+        .build();
+
+WebSocketSession session = connector.connect(URI.create("wss://stream.example.com/prices"),
+        new WebSocketHandler() {
+            @Override
+            public void onText(WebSocketSession s, String message) { prices.update(message); }
+
+            @Override
+            public void onError(WebSocketSession s, Throwable error) { log.warn("price stream", error); }
+        });
+session.sendText("{\"subscribe\":\"USD/AZN\"}");
+...
+session.close();                                     // or session.closeFuture().join()
+```
+
+- Handler calls for one session never overlap, and the next message is requested only after the
+  handler returns, so a slow consumer slows the server down instead of filling memory.
+- Fragmented messages are joined up to `maxMessageBytes` (1 MiB by default); a larger message closes
+  the session with status 1009 and reports a `StreamFormatException`.
+- The idle timeout counts messages, pings and pongs; on expiry `onError` receives a
+  `ReqHelmeTimeoutException` (kind `STREAM_IDLE`) and the session closes.
+- Sends are serialized and each waits at most `sendTimeout` (10 s); a send that cannot complete drops
+  the connection. A handler exception closes the session with 1011.
+- Credentials are sent only in the handshake to the URI you connect to. Protocol headers
+  (`Sec-WebSocket-*`, `Upgrade`, `Connection`) are managed by the JDK.
+- `onClose` is called exactly once, also when the connection drops (status 1006).
+- Each session owns its JDK HTTP client, released when the session ends.
 
 ---
 
@@ -1501,7 +1644,14 @@ mock.verify(HttpMethod.GET, "/rates").atLeast(2).requests();   // the RecordedRe
 ```
 
 Retry counts are the number of matching requests. Every recorded request has the final headers as
-sent, after authentication, header providers and interceptors.
+sent, after authentication, header providers and interceptors, plus `attempt()` (1 for the first
+send, 2 for the first retry), `receivedAt()` and `sequence()` (its position among all requests).
+
+```java
+mock.inOrder()
+        .verify(HttpMethod.POST, "/oauth/token")      // token first
+        .verify(HttpMethod.GET, "/orders/{id}");      // then the call; other requests may come in between
+```
 
 ### Outcomes, attempts and fallbacks
 
@@ -1571,8 +1721,8 @@ class OrderServiceTest {
 
 `MockHttp` ignores transport settings such as `connect-timeout` and `ssl`, so the application's
 configuration still loads. Set `transport` per client (`reqhelme.clients.<name>.transport`) to mock
-only some downstream services. Tokens fetched through `auth.oauth2` properties use their own client;
-in tests, configure `auth.provider` with a provider built on the mock as shown above.
+only some downstream services. Tokens of `auth.oauth2` clients are fetched through the same
+transport, so stub the token endpoint on the mock as well.
 
 ### OpenAPI / Swagger mocks
 
@@ -1689,6 +1839,7 @@ startup; changing them requires a restart.
 | `headers.<name>` | String | none | Credential headers (`Authorization`, `Cookie`, `Proxy-Authorization`) only per client |
 | `json-mapper` | bean name | application `JsonMapper` | |
 | `executor` | bean name | virtual threads | |
+| `runtime-policies` | bean name | none | A `RuntimePolicies` bean the client follows while running |
 | `transport` | bean name | built-in JDK transport | An `HttpTransport` bean, e.g. `MockHttp` in tests or `OkHttpTransport` |
 | `extends` | client name | none | Named clients only: start from another `reqhelme.clients` entry |
 | `header-providers` | list of bean names | none | `HeaderProvider` beans |
@@ -1729,6 +1880,8 @@ startup; changing them requires a restart.
 | `auth.bearer-token` | String | none | **Secret**; per client only |
 | `auth.basic.username`, `auth.basic.password` | String | none | **Secret**; per client only |
 | `auth.oauth2.token-uri`, `client-id`, `client-secret`, `scopes`, `audience` | | none | **Secret**; per client only |
+| `auth.oauth2.shared-cache` | cache name | none | Share the token between instances through this Spring cache |
+| `auth.oauth2.shared-cache-key` | String | hash of the credential identity | Key in the shared cache |
 | `auth.hosts` | List | base URL host | Hosts that receive the credentials |
 
 Only one of `auth.provider`, `auth.bearer-token`, `auth.basic` and `auth.oauth2` may be set per
@@ -2020,8 +2173,6 @@ settings. Until then:
 Approved scope that is not implemented in this version:
 
 - AI modules (provider adapters, token budgets, model routing): planned for a later release.
-- WebSocket and bidirectional streaming.
-- Webhook/callback receivers and persisted operation state for remote operations.
 - Spring Security `OAuth2AuthorizedClientManager` adapter.
 - Distributed token caches.
 - Runtime policy updates (other than adaptive concurrency).
