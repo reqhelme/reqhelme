@@ -237,6 +237,9 @@
                     <groupId>org.cyclonedx</groupId>
                     <artifactId>cyclonedx-maven-plugin</artifactId>
                     <version>${cyclonedx-maven-plugin.version}</version>
+                    <configuration>
+                        <outputFormat>json</outputFormat>
+                    </configuration>
                     <executions>
                         <execution>
                             <id>sbom</id>
@@ -283,6 +286,8 @@
                         <deploymentName>ReqHelme ${project.version}</deploymentName>
                         <autoPublish>false</autoPublish>
                         <waitUntil>validated</waitUntil>
+                        <!-- MD5 and SHA-1 only: every file counts toward Central's monthly publishing limits. -->
+                        <checksums>required</checksums>
                         <skipUpload>${reqhelme.central.skipUpload}</skipUpload>
                         <centralSnapshotsUrl>${reqhelme.central.snapshotsUrl}</centralSnapshotsUrl>
                     </configuration>

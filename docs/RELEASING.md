@@ -40,9 +40,8 @@ Group id `io.github.reqhelme`. All artifacts share one version.
 | `reqhelme-spring-boot-starter` | jar | Starter |
 | `reqhelme-dashboard` | jar | Optional diagnostics page |
 
-Every jar module ships the jar, `-sources.jar`, `-javadoc.jar`, a CycloneDX SBOM (`-cyclonedx.json`
-and `-cyclonedx.xml`), the POM, `.asc` signatures for each file and MD5/SHA-1/SHA-256/SHA-512
-checksums. POM-only artifacts ship the POM with signature and checksums (the parent also its SBOM).
+Every jar module ships the jar, `-sources.jar`, `-javadoc.jar`, a CycloneDX SBOM (`-cyclonedx.json`),
+the POM, an `.asc` signature for each file and MD5/SHA-1 checksums. POM-only artifacts ship the POM with signature and checksums (the parent also its SBOM).
 
 Never published:
 
@@ -456,6 +455,23 @@ git commit -s -am "chore(release): start 1.1.0 development"
 ```
 
 Delete `release/1.0.0` once merged, with the owner's approval.
+
+## Publishing limits
+
+Sonatype counts every uploaded file (signatures and checksums included), the release size and the
+number of releases per organization and month. Above the limits (set where the top 10% of publishers
+begin; see *Usage* in the Central Portal for the current values and your usage) a 30-day grace
+period starts, after which releases that would stay over the limit are refused. Published artifacts
+are never removed.
+
+A ReqHelme release is about 230 files (13 artifacts; per file the file itself, its signature and two
+checksums). To stay within the limits:
+
+- run the dry run until it passes, then upload once; avoid repeated uploads of the same version;
+- collect fixes into fewer patch releases;
+- publish patches for an older line (`support/1.0.x`) only when users need them, for example for
+  security or data-loss bugs;
+- if the project needs more, ask central-support@sonatype.com for an adjusted limit.
 
 ## Hotfixes
 
