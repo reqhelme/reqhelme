@@ -29,7 +29,7 @@ Customer customer = client.get()
         <dependency>
             <groupId>io.github.reqhelme</groupId>
             <artifactId>reqhelme-bom</artifactId>
-            <version>1.1.0</version>
+            <version>1.1.1</version>
             <type>pom</type>
             <scope>import</scope>
         </dependency>
@@ -44,7 +44,7 @@ Customer customer = client.get()
 </dependencies>
 ```
 
-Gradle: `implementation(platform("io.github.reqhelme:reqhelme-bom:1.1.0"))` and
+Gradle: `implementation(platform("io.github.reqhelme:reqhelme-bom:1.1.1"))` and
 `implementation("io.github.reqhelme:reqhelme-spring-boot-starter")`. Without Spring, use
 `reqhelme-client` and `reqhelme-jackson`.
 
