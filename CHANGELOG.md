@@ -5,6 +5,12 @@ Each minor version targets one Spring Boot line (1.0.x: Spring Boot 4.1, 1.1.x: 
 
 ## [Unreleased]
 
+### Added
+
+- Configurable handling of rejected tokens (also in 1.0.1 and 1.1.1): `RejectedTokenPolicy`,
+  `TokenCacheOptions.rejectionStatuses(...)`, `auth.oauth2.on-rejected-token` and
+  `auth.oauth2.rejected-token-statuses`.
+
 ## [1.1.0] - 2026-12-07
 
 Targets Spring Boot 4.2 (Spring Framework 7.1, Micrometer 1.18).
