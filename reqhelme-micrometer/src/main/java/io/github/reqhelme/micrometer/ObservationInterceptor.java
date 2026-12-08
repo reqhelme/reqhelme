@@ -42,6 +42,7 @@ public final class ObservationInterceptor implements ClientInterceptor {
     }
 
     @Override
+    @SuppressWarnings("try")
     public ClientResponse intercept(ClientRequest request, Chain chain) throws IOException {
         if (registry.isNoop()) {
             return chain.proceed(request);
