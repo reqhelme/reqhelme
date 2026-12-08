@@ -1505,9 +1505,9 @@ YAML (per client only; credentials are rejected in `reqhelme.defaults`):
 `auth.oauth2.token-uri|client-id|client-secret|scopes|audience|on-rejected-token|rejected-token-statuses`,
 `auth.provider` (an
 `AuthProvider` bean name) and `auth.hosts`. `auth.oauth2` always uses `BASIC_HEADER` client
-authentication. Its token requests go through the client's `transport` bean when one is set (the
-client's own or from `reqhelme.defaults`); otherwise through the shared internal token client,
-which does not use the client's `ssl` or `proxy` settings. For other needs, declare the provider in
+authentication. Its token requests use the client's `transport` bean when one is set (the client's
+own or from `reqhelme.defaults`); otherwise they use the client's `ssl` and `proxy` settings, again
+falling back to `reqhelme.defaults`, with a 30 s timeout. For other needs, declare the provider in
 code and reference it with `auth.provider`.
 
 ### Sharing tokens between instances
@@ -2559,8 +2559,8 @@ api.violations();     // e.g. "POST /payments: missing required header Idempoten
   (Swagger 2).
 - Requests are checked for required query parameters, headers and body. A violation is answered
   with `400` (a JSON body with `error` and `details`) and recorded in `violations()`.
-- The response is the operation's lowest 2xx response, otherwise its `default` response (as 200),
-  otherwise an empty 200. Its body is the response's example, the first named example, or a
+- The response is the operation's lowest 2xx response, otherwise its `2XX` range response (as 200),
+  otherwise its `default` response (as 200), otherwise an empty 200. Its body is the response's example, the first named example, or a
   deterministic value generated from the schema.
 - Only local `$ref`s are followed, so there is no file or network access from a document.
 - A mock that answers proves nothing about the real service's authentication or permissions.
