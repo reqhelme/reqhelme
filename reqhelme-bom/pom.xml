@@ -155,6 +155,8 @@
                         <deploymentName>ReqHelme ${project.version}</deploymentName>
                         <autoPublish>false</autoPublish>
                         <waitUntil>validated</waitUntil>
+                        <!-- MD5 and SHA-1 only: every file counts toward Central's monthly publishing limits. -->
+                        <checksums>required</checksums>
                         <skipUpload>${reqhelme.central.skipUpload}</skipUpload>
                         <centralSnapshotsUrl>${reqhelme.central.snapshotsUrl}</centralSnapshotsUrl>
                     </configuration>
