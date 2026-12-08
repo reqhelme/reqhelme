@@ -4,6 +4,7 @@ import io.github.reqhelme.client.RedirectPolicy;
 import io.github.reqhelme.client.ReqHelmeClient;
 import io.github.reqhelme.client.auth.AuthProvider;
 import io.github.reqhelme.client.auth.OAuth2ClientCredentials;
+import io.github.reqhelme.client.auth.TokenCacheOptions;
 import io.github.reqhelme.client.error.ExceptionHandlers;
 import io.github.reqhelme.client.http.HttpHeaders;
 import io.github.reqhelme.client.interceptor.ClientInterceptor;
@@ -389,10 +390,11 @@ final class ClientPropertiesApplier {
                         .transport(bean(transport, HttpTransport.class, path + ".oauth2 (transport)")).build());
             }
             provider = oauth2.getSharedCache() == null
-                    ? io.github.reqhelme.client.auth.Auth.tokens(source.build())
+                    ? io.github.reqhelme.client.auth.Auth.tokens(source.build(), tokenOptions(oauth2, path))
                     : io.github.reqhelme.client.auth.Auth.sharedTokens(source.build(),
                             new SpringCacheTokenStore(sharedCache(oauth2.getSharedCache(), path + ".oauth2.shared-cache")),
-                            oauth2.getSharedCacheKey() != null ? oauth2.getSharedCacheKey() : sharedCacheKey(oauth2));
+                            oauth2.getSharedCacheKey() != null ? oauth2.getSharedCacheKey() : sharedCacheKey(oauth2),
+                            tokenOptions(oauth2, path));
         }
         List<String> hosts = auth.getHosts();
         return hosts == null || hosts.isEmpty()
@@ -423,6 +425,22 @@ final class ClientPropertiesApplier {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(KEY_DIGEST + " is not available", e);
         }
+    }
+
+    private static TokenCacheOptions tokenOptions(ReqHelmeProperties.OAuth2 oauth2, String path) {
+        TokenCacheOptions options = TokenCacheOptions.defaults();
+        if (oauth2.getOnRejectedToken() != null) {
+            options = options.onRejectedToken(oauth2.getOnRejectedToken());
+        }
+        if (oauth2.getRejectedTokenStatuses() != null) {
+            try {
+                options = options.rejectionStatuses(
+                        oauth2.getRejectedTokenStatuses().stream().mapToInt(Integer::intValue).toArray());
+            } catch (IllegalArgumentException e) {
+                throw new ReqHelmeConfigurationException(path + ".oauth2.rejected-token-statuses: " + e.getMessage(), e);
+            }
+        }
+        return options;
     }
 
     private static <T> T first(T own, T parent, T fallback) {

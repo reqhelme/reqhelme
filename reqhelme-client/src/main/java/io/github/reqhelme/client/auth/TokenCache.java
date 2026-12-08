@@ -23,8 +23,9 @@ import java.util.concurrent.TimeoutException;
  *   <li>A newer token is never overwritten by a late, older acquisition.</li>
  *   <li>After a failed acquisition, requests fail fast for {@code failureBackoff} instead of
  *       stampeding the token endpoint.</li>
- *   <li>A 401 invalidates only the token version that was rejected, and the request is replayed
- *       once.</li>
+ *   <li>A rejected token (by default a {@code 401}) is handled as configured by
+ *       {@link TokenCacheOptions#onRejectedToken(RejectedTokenPolicy)}: by default only the
+ *       rejected token version is dropped and the request is replayed once with a new token.</li>
  * </ul>
  * Thread-safe; share one instance per credential identity.
  */
@@ -62,21 +63,37 @@ public final class TokenCache implements AuthProvider {
     }
 
     @Override
+    public boolean isRejection(int status) {
+        return options.rejectionStatuses().contains(status);
+    }
+
+    @Override
     public boolean onUnauthorized(ClientRequest rejected, AuthContext context) {
         if (!(rejected.attributes().get(VERSION_ATTRIBUTE) instanceof TokenVersion version) || version.owner() != this) {
             return false;
         }
-        AccessToken dropped = null;
+        RejectedTokenPolicy policy = options.onRejectedToken();
+        if (policy == RejectedTokenPolicy.FAIL) {
+            return false;
+        }
+        Entry rejectedEntry = null;
         synchronized (this) {
             if (current != null && current.version() == version.version()) {
-                dropped = current.token();
+                rejectedEntry = current;
                 current = null;
             }
         }
-        if (dropped != null) {
-            source.invalidate(dropped);
+        if (rejectedEntry != null) {
+            source.invalidate(rejectedEntry.token());
+            if (policy == RejectedTokenPolicy.REFRESH) {
+                synchronized (this) {
+                    if (current == null) {
+                        startAcquisition(rejectedEntry);
+                    }
+                }
+            }
         }
-        return true;
+        return policy == RejectedTokenPolicy.REFRESH_AND_RETRY;
     }
 
     /** Drops the cached token; the next request acquires a new one. */

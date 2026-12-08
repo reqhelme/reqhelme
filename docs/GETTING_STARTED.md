@@ -289,7 +289,8 @@ reqhelme.clients.partner:
 ```
 
 Tokens are fetched on first use and renewed 30 s before they expire. Concurrent requests share one
-token request. A 401 `invalid_token` triggers one refresh and replay. Credentials are only sent to
+token request. A 401 gets a new token and one replay of the request (configurable with
+`on-rejected-token`: `refresh-and-retry`, `refresh` or `fail`). Credentials are only sent to
 the client's own host. In Java:
 
 ```java
