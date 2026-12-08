@@ -301,6 +301,35 @@ ReqHelmeClient partner = ReqHelmeClient.builder().baseUrl(url).auth(oauth).build
 
 Custom login endpoints are supported with `JsonTokenEndpoint`. [Reference](COMPLETE_REFERENCE.md#authentication)
 
+### When the API rejects a token
+
+A token can stop working before it expires (revoked, keys rotated). By default a `401` gets a new
+token and one replay of the request. You can choose otherwise:
+
+```yaml
+reqhelme.clients.partner.auth.oauth2:
+  on-rejected-token: refresh          # refresh-and-retry (default), refresh, fail
+  rejected-token-statuses: [401, 403] # for APIs that answer an expired token with 403
+```
+
+`refresh` fails this request and uses a new token for the next one; `fail` keeps the token.
+In Java: `TokenCacheOptions.defaults().onRejectedToken(RejectedTokenPolicy.REFRESH)`.
+[Reference](COMPLETE_REFERENCE.md#when-the-api-rejects-the-token)
+
+### Share one token between instances
+
+With many instances, or a token endpoint with strict rate limits, let them share the token through
+a cache you already run (Redis, Hazelcast, a database):
+
+```yaml
+reqhelme.clients.partner.auth.oauth2:
+  shared-cache: tokens   # a cache of your application's CacheManager
+```
+
+Only the access token and its expiry are stored, never client secrets. If the cache is down, each
+instance fetches its own token. In Java: `Auth.sharedTokens(source, store, key)`.
+[Reference](COMPLETE_REFERENCE.md#sharing-tokens-between-instances)
+
 ### Cached GET responses and fallback
 
 ```java
@@ -322,6 +351,23 @@ client.get().uri("/config").deduplicate().retrieve().body(Config.class);
 ```
 
 Identical GETs running at the same time share one network call. Each caller keeps its own deadline.
+
+### Headers from your request context
+
+Forward a correlation id, tenant or user id from MDC, a `ThreadLocal` or your own context object,
+only to the hosts that should get it:
+
+```java
+HeaderProvider correlation = (destination, headers) -> headers.accept("X-Correlation-Id", MDC.get("correlationId"));
+
+ReqHelmeClient internal = ReqHelmeClient.builder()
+        .headerProvider(correlation, "*.internal.example.com")
+        .build();
+```
+
+With Spring, declare the provider as a bean and list it per client:
+`reqhelme.clients.orders.header-providers: [correlation]`. Providers never set `Authorization` or
+cookies. [Reference](COMPLETE_REFERENCE.md#header-providers)
 
 ### Logging
 
@@ -366,6 +412,41 @@ ReqHelmeClient client = ReqHelmeClient.builder()
 
 client.get().uri("/reports/annual").resourceGroup("reports").retrieve().body(byte[].class);
 ```
+
+### Client types for many services
+
+Define a client type once and let services extend it:
+
+```yaml
+reqhelme:
+  clients:
+    internal:
+      timeout: 2s
+      header-providers: [correlation]
+      retry:
+        enabled: true
+    orders:
+      extends: internal
+      base-url: https://orders.internal.example.com
+```
+
+A shared company library can also ship `ReqHelmeClientCustomizer` beans for all its services;
+each application can still override any setting. [Reference](COMPLETE_REFERENCE.md#reusable-client-types)
+
+### Change settings while running
+
+Lower a timeout, switch retries off or add a rate limit without restarting, for example from a
+feature flag or an admin endpoint:
+
+```java
+RuntimePolicies policies = RuntimePolicies.create();
+ReqHelmeClient client = ReqHelmeClient.builder().baseUrl(url).runtimePolicies(policies).build();
+
+policies.update(p -> p.timeout(Duration.ofSeconds(2)).rateLimit(RateLimitPolicy.of(20, Duration.ofSeconds(1))));
+policies.reset();   // back to the configured values
+```
+
+Each update is checked and applied as a whole. [Reference](COMPLETE_REFERENCE.md#changing-policies-at-runtime)
 
 ### Reusable request templates
 
@@ -474,6 +555,42 @@ Report report = op.awaitResult(Report.class);   // polls the Location, then fetc
 ```
 
 [Reference](COMPLETE_REFERENCE.md#remote-asynchronous-operations)
+
+### Webhooks and callbacks
+
+Check a provider's webhook before trusting it, and let it finish a waiting remote operation:
+
+```java
+WebhookVerifier verifier = WebhookVerifier.builder()
+        .signatureHeader("X-Signature").signaturePrefix("sha256=")
+        .secret(() -> webhookSecret)
+        .timestampHeader("X-Timestamp").signedPayload(WebhookVerifier.SignedPayload.TIMESTAMP_DOT_BODY)
+        .build();
+
+VerifiedWebhook webhook = verifier.verify(headers, body);   // throws WebhookVerificationException
+callbacks.signal(jobIdFrom(webhook));                       // OperationCallbacks: polls the operation now
+```
+
+The callback is only a hint: the operation finishes from its own status resource.
+[Reference](COMPLETE_REFERENCE.md#webhooks-and-callbacks)
+
+### WebSocket
+
+```java
+WebSocketConnector connector = WebSocketConnector.builder()
+        .auth(Auth.tokens(oauth2))
+        .idleTimeout(Duration.ofSeconds(60))
+        .build();
+
+WebSocketSession session = connector.connect(URI.create("wss://stream.example.com/prices"), new WebSocketHandler() {
+    @Override
+    public void onText(WebSocketSession s, String message) { prices.update(message); }
+});
+session.sendText("{\"subscribe\":\"USD/AZN\"}");
+```
+
+Connect and idle timeouts, a message size limit and backpressure apply as for HTTP.
+[Reference](COMPLETE_REFERENCE.md#websocket)
 
 ### AI integration
 
