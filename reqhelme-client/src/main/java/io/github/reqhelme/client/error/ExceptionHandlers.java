@@ -215,10 +215,20 @@ public final class ExceptionHandlers {
             return add(Scope.CLIENT, Objects.requireNonNull(clientName, "clientName"), type, mapper);
         }
 
+        public <E extends Throwable> Builder client(String clientName, Class<E> type,
+                                                    Function<? super E, ? extends RuntimeException> mapper) {
+            return client(clientName, type, adapt(mapper));
+        }
+
         /** Matches requests built with exactly this method and URI template. */
         public <E extends Throwable> Builder endpoint(HttpMethod method, String uriTemplate, Class<E> type,
                                                       ExceptionMapper<? super E> mapper) {
             return add(Scope.ENDPOINT, endpointKey(method, uriTemplate), type, mapper);
+        }
+
+        public <E extends Throwable> Builder endpoint(HttpMethod method, String uriTemplate, Class<E> type,
+                                                      Function<? super E, ? extends RuntimeException> mapper) {
+            return endpoint(method, uriTemplate, type, adapt(mapper));
         }
 
         /** Registers all {@link ReqHelmeExceptionHandler} methods of a {@link ReqHelmeAdvice} object. */

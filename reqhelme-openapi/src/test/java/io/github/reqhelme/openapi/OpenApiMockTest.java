@@ -2,6 +2,7 @@ package io.github.reqhelme.openapi;
 
 import io.github.reqhelme.client.ReqHelmeClient;
 import io.github.reqhelme.client.error.HttpClientErrorException;
+import io.github.reqhelme.client.http.ResponseEntity;
 import io.github.reqhelme.test.MockHttp;
 import org.junit.jupiter.api.Test;
 
@@ -66,5 +67,32 @@ class OpenApiMockTest {
                 new ByteArrayInputStream(spec.getBytes(StandardCharsets.UTF_8))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Only local $refs");
+    }
+
+    @Test
+    void responseRangesLikeTwoXxAreAnsweredWith200() throws IOException {
+        String spec = """
+                openapi: 3.0.3
+                info:
+                  title: ranges
+                  version: "1"
+                paths:
+                  /health:
+                    get:
+                      responses:
+                        "2XX":
+                          description: up
+                          content:
+                            application/json:
+                              example:
+                                status: UP
+                """;
+        MockHttp mock = MockHttp.create();
+        OpenApiMock.register(mock, new ByteArrayInputStream(spec.getBytes(StandardCharsets.UTF_8)));
+        try (ReqHelmeClient client = ReqHelmeClient.builder().baseUrl("http://health.test").transport(mock).build()) {
+            ResponseEntity<String> response = client.get().uri("/health").retrieve().toEntity(String.class);
+            assertThat(response.status().value()).isEqualTo(200);
+            assertThat(response.body()).contains("\"status\":\"UP\"");
+        }
     }
 }

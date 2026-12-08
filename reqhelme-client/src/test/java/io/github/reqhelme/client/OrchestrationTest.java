@@ -10,6 +10,7 @@ import io.github.reqhelme.client.orchestration.Sequence;
 import io.github.reqhelme.client.orchestration.Step;
 import io.github.reqhelme.core.CancellationReason;
 import io.github.reqhelme.core.exception.AdmissionRejectedException;
+import io.github.reqhelme.core.exception.ExecutorRejectedException;
 import io.github.reqhelme.core.exception.ReqHelmeCancelledException;
 import io.github.reqhelme.core.exception.ReqHelmeTimeoutException;
 import io.github.reqhelme.core.exception.TimeoutKind;
@@ -26,6 +27,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -362,5 +364,16 @@ class OrchestrationTest {
         } finally {
             tenant.remove();
         }
+    }
+
+    @Test
+    void rejectedAsyncSequencesFailWithExecutorRejectedException() {
+        CompletableFuture<String> future = Sequence.start(() -> "never")
+                .executeAsync(Duration.ofSeconds(5), task -> {
+                    throw new RejectedExecutionException("saturated");
+                });
+        assertThatThrownBy(() -> future.get(5, TimeUnit.SECONDS))
+                .isInstanceOf(ExecutionException.class)
+                .hasCauseInstanceOf(ExecutorRejectedException.class);
     }
 }

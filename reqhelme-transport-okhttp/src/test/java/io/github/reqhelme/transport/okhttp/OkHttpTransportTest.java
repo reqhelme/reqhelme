@@ -6,6 +6,7 @@ import io.github.reqhelme.client.ReqHelmeClient;
 import io.github.reqhelme.client.error.HttpServerErrorException;
 import io.github.reqhelme.client.http.HttpHeaders;
 import io.github.reqhelme.client.resilience.RetryPolicy;
+import io.github.reqhelme.client.transport.ProxySettings;
 import io.github.reqhelme.client.transport.TransportOptions;
 import io.github.reqhelme.core.exception.ReqHelmeTimeoutException;
 import io.github.reqhelme.core.exception.TransportException;
@@ -176,6 +177,14 @@ class OkHttpTransportTest {
         try (ReqHelmeClient client = client().build()) {
             assertThatThrownBy(() -> client.get().uri("/echo").retrieve().body(String.class))
                     .isInstanceOf(RuntimeException.class);
+        }
+    }
+
+    @Test
+    void directProxySettingConnectsWithoutAProxy() {
+        try (OkHttpTransport direct = OkHttpTransport.create(TransportOptions.DEFAULTS.withProxy(ProxySettings.direct()));
+             ReqHelmeClient client = ReqHelmeClient.builder().transport(direct).baseUrl(baseUrl()).build()) {
+            assertThat(client.post().uri("/echo").body("direct").retrieve().body(String.class)).isEqualTo("direct");
         }
     }
 }

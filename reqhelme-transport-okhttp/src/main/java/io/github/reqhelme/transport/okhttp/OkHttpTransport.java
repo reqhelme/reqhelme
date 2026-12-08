@@ -37,6 +37,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.net.ConnectException;
+import java.net.Proxy;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.nio.file.Files;
@@ -109,7 +110,11 @@ public final class OkHttpTransport implements HttpTransport {
             if (options.proxy().username() != null) {
                 throw new ReqHelmeConfigurationException("Proxy credentials are not supported by the OkHttp transport yet");
             }
-            builder.proxySelector(options.proxy().selector());
+            if (options.proxy().isDirect()) {
+                builder.proxy(Proxy.NO_PROXY);
+            } else {
+                builder.proxySelector(options.proxy().selector());
+            }
         }
         tls(builder, options);
         return new OkHttpTransport(builder.build(), options.maxResponseBodyBytes(), true);
