@@ -5,6 +5,21 @@ Each minor version targets one Spring Boot line (1.0.x: Spring Boot 4.1).
 
 ## [Unreleased]
 
+### Fixed
+
+- OkHttp transport with `ProxySettings.direct()` failed; it now connects without a proxy.
+- OpenAPI mocks failed on `2XX` response keys; exact 2xx codes win, then `2XX` (answered with 200).
+- `Sequence.executeAsync` reports a rejected executor as `ExecutorRejectedException`.
+- Spring `auth.oauth2` token requests use the client's transport, TLS and proxy settings.
+
+### Added
+
+- `ExceptionHandlers.Builder.client` and `endpoint` accept single-argument mappers.
+
+### Changed
+
+- Releases publish MD5/SHA-1 checksums and a JSON SBOM only (fewer files per release).
+
 ## [1.0.1] - 2026-12-08
 
 ### Added
