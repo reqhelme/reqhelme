@@ -1,6 +1,6 @@
 # ReqHelme complete reference
 
-The authoritative description of ReqHelme `1.1.0`: every module, feature, configuration
+The authoritative description of ReqHelme `1.1.1`: every module, feature, configuration
 property, default and extension contract. It is written from the implementation. Where something
 is planned but not implemented, this document says so.
 
