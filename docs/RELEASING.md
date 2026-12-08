@@ -448,9 +448,18 @@ git push origin master
 git push origin v1.0.0
 ```
 
-Pushing the tag runs the *GitHub Release* workflow, which creates the GitHub release page with the
-tag's `CHANGELOG.md` section as notes. Pushing `master` with documentation changes republishes the
-documentation site (https://reqhelme.github.io/reqhelme/).
+Then, by hand (the project has no CI/CD):
+
+- **GitHub release page:** on GitHub, *Releases -> Draft a new release*, choose the tag, title
+  `ReqHelme 1.0.0`, and paste the version's `CHANGELOG.md` section as the notes.
+- **Documentation site** (https://reqhelme.github.io/reqhelme/): publish the `docs/` folder with
+  MkDocs from your machine. This builds the site and pushes it to the `gh-pages` branch, which
+  GitHub Pages serves (Settings -> Pages -> Deploy from a branch: `gh-pages`, once):
+
+  ```powershell
+  pip install mkdocs-material==9.5.44
+  mkdocs gh-deploy --force
+  ```
 
 Then start the next development version on the development branch:
 

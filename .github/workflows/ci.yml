@@ -1,25 +1,25 @@
-name: CI
-
-# Manual only; start a run from the Actions tab.
-on:
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        java: ['21', '25']
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: ${{ matrix.java }}
-          cache: maven
-      - name: Build and test
-        run: ./mvnw -B -ntp verify
+#name: CI
+#
+## Manual only; start a run from the Actions tab.
+#on:
+#  workflow_dispatch:
+#
+#permissions:
+#  contents: read
+#
+#jobs:
+#  build:
+#    runs-on: ubuntu-latest
+#    strategy:
+#      fail-fast: false
+#      matrix:
+#        java: ['21', '25']
+#    steps:
+#      - uses: actions/checkout@v4
+#      - uses: actions/setup-java@v4
+#        with:
+#          distribution: temurin
+#          java-version: ${{ matrix.java }}
+#          cache: maven
+#      - name: Build and test
+#        run: ./mvnw -B -ntp verify
