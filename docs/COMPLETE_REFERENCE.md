@@ -3020,13 +3020,8 @@ compile scope) and use only the public packages.
 
 ## 19. Performance
 
-**No benchmark results are published yet.** The benchmark harness exists:
-- JMH `TransportBenchmark`: throughput and latency per transport;
-- `TransportSpike`: deadline overshoot, cancellation latency and thread count after a burst;
-- k6 load scripts for the example applications.
-
-They need runs on representative hardware, which will be recorded here with the JDK version and
-settings. Until then:
+**No benchmark results are published yet.** Results will be recorded here, with the JDK version,
+hardware and settings, once they have been measured. Until then:
 - Per request, the pipeline adds a context object, a deadline timer registration and permit
   bookkeeping. Observers, logging and the dashboard cost nothing when not configured.
 - Async requests use virtual threads, so no platform thread is held while waiting.
