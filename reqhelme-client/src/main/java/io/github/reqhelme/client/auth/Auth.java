@@ -110,6 +110,16 @@ public final class Auth {
         }
 
         @Override
+        public boolean onUnauthorized(ClientRequest rejected, AuthContext context) {
+            return delegate.onUnauthorized(rejected, context);
+        }
+
+        @Override
+        public boolean isRejection(int status) {
+            return delegate.isRejection(status);
+        }
+
+        @Override
         public String toString() {
             return "Auth[" + kind + "]";
         }

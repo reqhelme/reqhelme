@@ -4,6 +4,7 @@ import io.github.reqhelme.client.RedirectPolicy;
 import io.github.reqhelme.client.ReqHelmeClient;
 import io.github.reqhelme.client.auth.AuthProvider;
 import io.github.reqhelme.client.auth.OAuth2ClientCredentials;
+import io.github.reqhelme.client.auth.TokenCacheOptions;
 import io.github.reqhelme.client.error.ExceptionHandlers;
 import io.github.reqhelme.client.http.HttpHeaders;
 import io.github.reqhelme.client.interceptor.ClientInterceptor;
@@ -369,12 +370,28 @@ final class ClientPropertiesApplier {
             if (oauth2.getAudience() != null) {
                 source.audience(oauth2.getAudience());
             }
-            provider = io.github.reqhelme.client.auth.Auth.tokens(source.build());
+            provider = io.github.reqhelme.client.auth.Auth.tokens(source.build(), tokenOptions(oauth2, path));
         }
         List<String> hosts = auth.getHosts();
         return hosts == null || hosts.isEmpty()
                 ? builder.auth(provider)
                 : builder.auth(provider, hosts.toArray(String[]::new));
+    }
+
+    private static TokenCacheOptions tokenOptions(ReqHelmeProperties.OAuth2 oauth2, String path) {
+        TokenCacheOptions options = TokenCacheOptions.defaults();
+        if (oauth2.getOnRejectedToken() != null) {
+            options = options.onRejectedToken(oauth2.getOnRejectedToken());
+        }
+        if (oauth2.getRejectedTokenStatuses() != null) {
+            try {
+                options = options.rejectionStatuses(
+                        oauth2.getRejectedTokenStatuses().stream().mapToInt(Integer::intValue).toArray());
+            } catch (IllegalArgumentException e) {
+                throw new ReqHelmeConfigurationException(path + ".oauth2.rejected-token-statuses: " + e.getMessage(), e);
+            }
+        }
+        return options;
     }
 
     private static <T> T first(T own, T parent, T fallback) {

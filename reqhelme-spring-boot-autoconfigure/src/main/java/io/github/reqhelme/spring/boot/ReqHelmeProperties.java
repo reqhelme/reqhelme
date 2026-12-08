@@ -1,5 +1,6 @@
 package io.github.reqhelme.spring.boot;
 
+import io.github.reqhelme.client.auth.RejectedTokenPolicy;
 import io.github.reqhelme.client.observe.LogFormat;
 import io.github.reqhelme.client.resilience.CircuitBreakerPolicy;
 import io.github.reqhelme.client.observe.LoggingOptions;
@@ -644,6 +645,16 @@ public class ReqHelmeProperties {
 
         private String audience;
 
+        /**
+         * What to do when the API rejects the cached token: {@code refresh-and-retry} (default) gets a
+         * new token and replays the request once, {@code refresh} gets a new token for the next
+         * requests and fails this one, {@code fail} keeps the token and fails.
+         */
+        private RejectedTokenPolicy onRejectedToken;
+
+        /** Response statuses that mean the token was rejected; default {@code [401]}. */
+        private List<Integer> rejectedTokenStatuses;
+
         public String getTokenUri() {
             return tokenUri;
         }
@@ -682,6 +693,22 @@ public class ReqHelmeProperties {
 
         public void setAudience(String audience) {
             this.audience = audience;
+        }
+
+        public RejectedTokenPolicy getOnRejectedToken() {
+            return onRejectedToken;
+        }
+
+        public void setOnRejectedToken(RejectedTokenPolicy onRejectedToken) {
+            this.onRejectedToken = onRejectedToken;
+        }
+
+        public List<Integer> getRejectedTokenStatuses() {
+            return rejectedTokenStatuses;
+        }
+
+        public void setRejectedTokenStatuses(List<Integer> rejectedTokenStatuses) {
+            this.rejectedTokenStatuses = rejectedTokenStatuses;
         }
     }
 

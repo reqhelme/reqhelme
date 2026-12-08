@@ -952,11 +952,41 @@ are removed on cross-origin redirects.
 - allows for `clockSkew` (5 s);
 - bounds each fetch by `fetchTimeout` (10 s) **and** the waiting request's deadline;
 - backs off `failureBackoff` (1 s) after a failed fetch, so failures don't cause a stampede;
-- on `401` with `WWW-Authenticate: Bearer error="invalid_token"`, invalidates only the rejected
-  token version, fetches a new one and replays the request once (if replay-safe). A 403 never
-  triggers a refresh.
+- handles a rejected token (by default a `401`) as configured, see below.
 
 `TokenCacheOptions.defaults().header("X-Auth", "Token ")` changes where the token goes.
+
+#### When the API rejects the token
+
+A token can stop working before its expiry (revoked, rotated keys, server restart). What happens
+when the API answers a request with a rejected-token status is up to you:
+
+| `RejectedTokenPolicy` | Effect |
+|---|---|
+| `REFRESH_AND_RETRY` (default) | The rejected token is dropped, a new one is fetched and the request is replayed once. Only requests whose body can be sent again are replayed, and only within the deadline; others fail with the server's error, and the next request uses the new token. |
+| `REFRESH` | The rejected token is dropped and a new one is fetched in the background. The request fails with the server's error (`HttpClientErrorException`, e.g. 401); the next request uses the new token. |
+| `FAIL` | The token stays cached until it expires, and the request fails with the server's error. |
+
+By default only `401 Unauthorized` means "token rejected". APIs that answer an expired or revoked
+token with `403 Forbidden` can add it:
+
+```java
+TokenCacheOptions options = TokenCacheOptions.defaults()
+        .onRejectedToken(RejectedTokenPolicy.REFRESH)
+        .rejectionStatuses(401, 403);
+builder.auth(Auth.tokens(oauth2Source, options));
+```
+
+```yaml
+reqhelme.clients.partner.auth.oauth2:
+  on-rejected-token: refresh          # refresh-and-retry (default), refresh, fail
+  rejected-token-statuses: [401, 403]
+```
+
+Only the token version that was rejected is dropped: if another request already fetched a newer
+token, it is kept. Only 4xx statuses are allowed. Providers other than token caches (`bearer`,
+`basic`, `apiKey`) never refresh; implement `AuthProvider.isRejection` and `onUnauthorized` to do
+your own.
 
 ### Token sources
 
@@ -984,7 +1014,8 @@ and return an `AccessToken(value, expiresIn, refreshToken)`. Token endpoint resp
 
 YAML (per client only; credentials are rejected in `reqhelme.defaults`):
 `auth.bearer-token`, `auth.basic.username|password`,
-`auth.oauth2.token-uri|client-id|client-secret|scopes|audience`, `auth.provider` (an
+`auth.oauth2.token-uri|client-id|client-secret|scopes|audience|on-rejected-token|rejected-token-statuses`,
+`auth.provider` (an
 `AuthProvider` bean name) and `auth.hosts`.
 
 ### HMAC request signing
@@ -1729,6 +1760,8 @@ startup; changing them requires a restart.
 | `auth.bearer-token` | String | none | **Secret**; per client only |
 | `auth.basic.username`, `auth.basic.password` | String | none | **Secret**; per client only |
 | `auth.oauth2.token-uri`, `client-id`, `client-secret`, `scopes`, `audience` | | none | **Secret**; per client only |
+| `auth.oauth2.on-rejected-token` | `refresh-and-retry`, `refresh`, `fail` | `refresh-and-retry` | What to do when the API rejects the token |
+| `auth.oauth2.rejected-token-statuses` | list of 4xx statuses | `[401]` | Statuses that mean "token rejected" |
 | `auth.hosts` | List | base URL host | Hosts that receive the credentials |
 
 Only one of `auth.provider`, `auth.bearer-token`, `auth.basic` and `auth.oauth2` may be set per
@@ -1999,7 +2032,8 @@ settings. Until then:
 | `AdmissionRejectedException` | Client, group or global queue full | Raise `max-queued-requests` or limits, or isolate traffic in a resource group |
 | Retry not happening | Retry off; method not replay-safe; status not in `retryStatuses`; budget exhausted; backoff wouldn't fit | Enable retry; add `.idempotencyKey`; check the attempts in the summary |
 | Breaker opens unexpectedly | Timeouts and 5xx count as failures; window too small | Check `failure-rate-threshold` and `minimum-calls`; use `scope: origin` |
-| 401 after token expiry | Server doesn't send `invalid_token`; clock skew | Lower `refreshBefore` or raise `clockSkew` in `TokenCacheOptions` |
+| 401 after token expiry | Clock skew, or the API rejects tokens early | Lower `refreshBefore` or raise `clockSkew`; check `on-rejected-token` |
+| 403 for an expired token, no refresh | Only 401 counts as rejected by default | `rejectionStatuses(401, 403)` / `rejected-token-statuses: [401, 403]` |
 | `AuthenticationException` | Token endpoint failed | The cause has the status (no secrets); check the client id, secret and scopes |
 | Cached fallback not used | Not GET; trigger not enabled; entry older than `maxAge`; `no-store`; caller cancelled | Check `CacheFallbackTrigger` and response headers |
 | `ConversionException` | No converter for the content type; JSON mismatch | Add `reqhelme-jackson`; check `Accept`/`Content-Type` |
