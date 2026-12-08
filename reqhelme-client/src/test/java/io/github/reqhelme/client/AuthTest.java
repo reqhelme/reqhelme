@@ -359,7 +359,7 @@ class AuthTest {
     void rejectionStatusesMustBeClientErrors() {
         assertThatThrownBy(() -> TokenCacheOptions.defaults().rejectionStatuses(500))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> TokenCacheOptions.defaults().rejectionStatuses())
+        assertThatThrownBy(() -> TokenCacheOptions.defaults().rejectionStatuses(new int[0]))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }
