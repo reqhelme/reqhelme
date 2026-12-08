@@ -198,10 +198,14 @@ Your application's Jackson `JsonMapper`, `MeterRegistry` and SSL bundles are use
 - Circuit breaker, rate limiter, concurrency limits with request priority, typed fallbacks
 - Cache-first GETs, cached fallback, ETag revalidation and deduplication of identical concurrent GETs
 - Hedged requests, load balancing across instances, shadow traffic
+- Timeouts, retries, circuit breaker, rate and concurrency limits changeable at runtime
 
 **Security**
 - Secure TLS by default; trust and key stores, mutual TLS, certificate pinning, Spring SSL bundles
 - Bearer, Basic, API key, OAuth2 client credentials and custom login endpoints, with token renewal
+- Your choice when an API rejects a token: new token and retry, new token for the next request, or fail
+- Tokens shared between application instances through Redis or any cache you run
+- Webhook verification: signatures with key rotation, replay protection, timestamp checks
 - Credentials are sent only to the hosts they belong to, and never appear in logs or exceptions
 - Redirects are off by default; when enabled, credentials are dropped on cross-origin hops
 
@@ -212,6 +216,9 @@ Your application's Jackson `JsonMapper`, `MeterRegistry` and SSL bundles are use
 - Exception handlers scoped per request, endpoint, client, host or application (`@ReqHelmeAdvice`)
 - Orchestration helpers for sequential and parallel calls that share one deadline
 - Server-Sent Events and NDJSON streams with idle and first-event timeouts
+- WebSocket client with the same timeouts, limits and credentials as HTTP
+- Headers from your request context (correlation ids, tenants) sent only to the hosts you choose
+- Client types defined once (`extends`) and reused by every service
 - Polling of long-running remote operations (`202 Accepted`) with reconciliation of uncertain outcomes
 
 **Visibility**
