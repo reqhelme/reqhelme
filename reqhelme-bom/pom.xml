@@ -11,7 +11,7 @@
     -->
     <groupId>io.github.reqhelme</groupId>
     <artifactId>reqhelme-bom</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <packaging>pom</packaging>
 
     <name>ReqHelme BOM</name>

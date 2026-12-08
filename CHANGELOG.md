@@ -5,6 +5,24 @@ Each minor version targets one Spring Boot line (1.0.x: Spring Boot 4.1).
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-08
+
+### Added
+
+- Configurable handling of rejected tokens: `TokenCacheOptions.onRejectedToken(RejectedTokenPolicy)`
+  with `REFRESH_AND_RETRY` (default, unchanged behavior), `REFRESH` (fail this request, use a new
+  token for the next) and `FAIL` (keep the token); `rejectionStatuses(...)` to treat for example
+  `403` as a rejected token. Spring: `auth.oauth2.on-rejected-token` and
+  `auth.oauth2.rejected-token-statuses`.
+- `AuthProvider.isRejection(int)` for custom providers.
+
+### Fixed
+
+- A rejected token is now dropped even when the request cannot be replayed (non-repeatable body),
+  so the next request gets a new token.
+- Documentation described a `WWW-Authenticate: invalid_token` requirement for token refresh that
+  the code never had.
+
 ## [1.0.0] - 2026-12-07
 
 First release. Requires Java 21 or newer; the Spring integration targets Spring Boot 4.1.

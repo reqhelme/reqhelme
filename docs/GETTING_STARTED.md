@@ -8,7 +8,7 @@ streaming and readable diagnostics.
 This guide gets you from zero to working requests in a few minutes. For every option, default and
 extension point see the [complete reference](COMPLETE_REFERENCE.md).
 
-> **Version:** `1.0.0`, for Java 21+ and Spring Boot 4.1. AI integration is not part of this version.
+> **Version:** `1.0.1`, for Java 21+ and Spring Boot 4.1. AI integration is not part of this version.
 
 ## Contents
 
@@ -56,7 +56,7 @@ Add the starter. It brings the client, JSON support (Jackson 3), metrics and aut
         <dependency>
             <groupId>io.github.reqhelme</groupId>
             <artifactId>reqhelme-bom</artifactId>
-            <version>1.0.0</version>
+            <version>1.0.1</version>
             <type>pom</type>
             <scope>import</scope>
         </dependency>
@@ -75,7 +75,7 @@ Add the starter. It brings the client, JSON support (Jackson 3), metrics and aut
 
 ```kotlin
 dependencies {
-    implementation(platform("io.github.reqhelme:reqhelme-bom:1.0.0"))
+    implementation(platform("io.github.reqhelme:reqhelme-bom:1.0.1"))
     implementation("io.github.reqhelme:reqhelme-spring-boot-starter")
 }
 ```
