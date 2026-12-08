@@ -74,12 +74,16 @@ public final class OperationCallbacks {
 
     /**
      * Registers {@code operation} under {@code key}, the identifier the provider's callbacks carry.
+     * An operation that already finished (for example answered at submission) is not registered.
      *
      * @throws IllegalStateException if the key is already registered or too many operations are pending
      */
     public void register(String key, RemoteOperation<?> operation) {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(operation, "operation");
+        if (operation.isDone()) {
+            return;
+        }
         purgeSettled();
         if (pending.size() >= maxPending) {
             throw new IllegalStateException("Too many pending operations (" + maxPending + ")");

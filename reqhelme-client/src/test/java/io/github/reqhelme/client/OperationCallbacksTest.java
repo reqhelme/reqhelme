@@ -54,6 +54,7 @@ class OperationCallbacksTest {
             exchange.getResponseHeaders().set(HttpHeaders.LOCATION, "/jobs/1/status");
             LoopbackServer.respond(exchange, 202, TEXT, "accepted");
         });
+        server.respond("/sync", 200, TEXT, "done at once");
         server.on("/jobs/1/status", exchange -> {
             polls.incrementAndGet();
             boolean done = finished.get();
@@ -116,5 +117,17 @@ class OperationCallbacksTest {
         RemoteOperation<?> resumed = after.operation("job-1").orElseThrow();
         awaitDone(resumed);
         assertThat(resumed.isDone()).isTrue();
+    }
+
+    @Test
+    void operationsThatFinishedAtSubmissionAreNotRegistered() {
+        MapStore store = new MapStore();
+        OperationCallbacks callbacks = OperationCallbacks.create(store);
+        RemoteOperation<String> done = RemoteOperation.submit(client, client.post().uri("/sync"), slowPolling());
+        callbacks.register("sync-1", done);
+        assertThat(done.isDone()).isTrue();
+        assertThat(callbacks.pendingCount()).isZero();
+        assertThat(store.entries).isEmpty();
+        assertThat(callbacks.signal("sync-1")).isFalse();
     }
 }
