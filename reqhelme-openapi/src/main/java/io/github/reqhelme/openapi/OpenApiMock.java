@@ -60,6 +60,10 @@ public final class OpenApiMock {
     private static final String HEADER = "header";
     private static final String BODY = "body";
     private static final String DEFAULT_RESPONSE = "default";
+    private static final String SUCCESS_RANGE = "2XX";
+    private static final String SUCCESS_PREFIX = "2";
+    private static final int STATUS_CODE_LENGTH = 3;
+    private static final int SUCCESS_STATUS = 200;
     private static final String VIOLATION_ERROR = "error";
     private static final String VIOLATION_DETAILS = "details";
     private static final String VIOLATION_TITLE = "contract violation";
@@ -177,32 +181,36 @@ public final class OpenApiMock {
     private record Response(int status, Object body) {
 
         static Response of(Map<?, ?> responses, Refs refs, boolean swagger2) {
-            String chosen = null;
-            for (Object code : responses.keySet()) {
-                String text = String.valueOf(code);
-                if (text.startsWith("2") && (chosen == null || text.compareTo(chosen) < 0)) {
-                    chosen = text;
+            Object exact = null;
+            Object range = null;
+            Object fallback = null;
+            for (Object key : responses.keySet()) {
+                String code = String.valueOf(key);
+                if (code.length() == STATUS_CODE_LENGTH && code.startsWith(SUCCESS_PREFIX) && isDigits(code)
+                        && (exact == null || code.compareTo(String.valueOf(exact)) < 0)) {
+                    exact = key;
+                } else if (SUCCESS_RANGE.equalsIgnoreCase(code)) {
+                    range = key;
+                } else if (DEFAULT_RESPONSE.equals(code)) {
+                    fallback = key;
                 }
             }
-            if (chosen == null && responses.containsKey(DEFAULT_RESPONSE)) {
-                chosen = DEFAULT_RESPONSE;
-            }
+            Object chosen = exact != null ? exact : range != null ? range : fallback;
             if (chosen == null) {
-                return new Response(200, null);
+                return new Response(SUCCESS_STATUS, null);
             }
-            int status = DEFAULT_RESPONSE.equals(chosen) ? 200 : Integer.parseInt(chosen);
-            Map<?, ?> response = refs.resolveMap(responses.get(chosen.matches("\\d+") ? matchingKey(responses, chosen)
-                    : chosen));
+            int status = chosen == exact ? Integer.parseInt(String.valueOf(exact)) : SUCCESS_STATUS;
+            Map<?, ?> response = refs.resolveMap(responses.get(chosen));
             return new Response(status, Examples.forResponse(response, refs, swagger2));
         }
 
-        private static Object matchingKey(Map<?, ?> responses, String code) {
-            for (Object key : responses.keySet()) {
-                if (String.valueOf(key).equals(code)) {
-                    return key;
+        private static boolean isDigits(String code) {
+            for (int i = 0; i < code.length(); i++) {
+                if (!Character.isDigit(code.charAt(i))) {
+                    return false;
                 }
             }
-            return code;
+            return true;
         }
     }
 

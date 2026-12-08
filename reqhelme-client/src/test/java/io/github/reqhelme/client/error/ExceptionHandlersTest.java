@@ -182,4 +182,16 @@ class ExceptionHandlersTest {
         assertThat(resolvedBy(combined, timeout(), context("https://api.pay.com/", "payments", HttpMethod.GET, null)))
                 .isEqualTo("library-client");
     }
+
+    @Test
+    void clientAndEndpointAcceptSingleArgumentMappers() {
+        ExceptionHandlers handlers = ExceptionHandlers.builder()
+                .client("payments", ReqHelmeException.class, e -> new Mapped("client"))
+                .endpoint(HttpMethod.POST, "/charges", ReqHelmeException.class, e -> new Mapped("endpoint"))
+                .build();
+        assertThat(resolvedBy(handlers, timeout(), context("https://pay.com/charges", "payments", HttpMethod.POST, "/charges")))
+                .isEqualTo("endpoint");
+        assertThat(resolvedBy(handlers, timeout(), context("https://pay.com/refunds", "payments", HttpMethod.POST, "/refunds")))
+                .isEqualTo("client");
+    }
 }

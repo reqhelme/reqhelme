@@ -40,6 +40,8 @@ import java.util.stream.Stream;
 final class ClientPropertiesApplier {
 
     private static final String API_KEY_HEADER = "x-api-key";
+    private static final String DEFAULTS_PATH = "reqhelme.defaults";
+    private static final Duration TOKEN_REQUEST_TIMEOUT = Duration.ofSeconds(30);
 
     private static final Set<String> CREDENTIAL_HEADERS =
             Stream.concat(HttpHeaders.CREDENTIAL_HEADER_KEYS.stream(), Stream.of(API_KEY_HEADER))
@@ -132,7 +134,7 @@ final class ClientPropertiesApplier {
         b = retry(b, properties.getRetry(), parent == null ? null : parent.getRetry());
         b = circuitBreaker(b, properties.getCircuitBreaker(), parent == null ? null : parent.getCircuitBreaker());
         b = rateLimit(b, properties.getRateLimit(), parent == null ? null : parent.getRateLimit(), path);
-        b = auth(b, properties.getAuth(), path + ".auth", allowCredentials);
+        b = auth(b, properties, parent, path, allowCredentials);
         if (properties.getMaxConcurrentRequestsPerOrigin() != null) {
             b = b.maxConcurrentRequestsPerOrigin(properties.getMaxConcurrentRequestsPerOrigin());
         }
@@ -332,8 +334,10 @@ final class ClientPropertiesApplier {
         return builder.rateLimit(RateLimitPolicy.of(permits, period));
     }
 
-    private ReqHelmeClient.Builder auth(ReqHelmeClient.Builder builder, ReqHelmeProperties.Auth auth, String path,
-                                        boolean allowCredentials) {
+    private ReqHelmeClient.Builder auth(ReqHelmeClient.Builder builder, ReqHelmeProperties.Client properties,
+                                        ReqHelmeProperties.Client parent, String clientPath, boolean allowCredentials) {
+        ReqHelmeProperties.Auth auth = properties.getAuth();
+        String path = clientPath + ".auth";
         if (auth == null || !auth.isConfigured()) {
             return builder;
         }
@@ -370,12 +374,34 @@ final class ClientPropertiesApplier {
             if (oauth2.getAudience() != null) {
                 source.audience(oauth2.getAudience());
             }
+            source.client(tokenClient(properties, parent, clientPath));
             provider = io.github.reqhelme.client.auth.Auth.tokens(source.build(), tokenOptions(oauth2, path));
         }
         List<String> hosts = auth.getHosts();
         return hosts == null || hosts.isEmpty()
                 ? builder.auth(provider)
                 : builder.auth(provider, hosts.toArray(String[]::new));
+    }
+
+    /**
+     * Client for the token endpoint: the same transport, TLS and proxy settings as the client itself
+     * (inherited from {@code reqhelme.defaults} like the client's), without its authentication.
+     */
+    private ReqHelmeClient tokenClient(ReqHelmeProperties.Client properties, ReqHelmeProperties.Client parent,
+                                       String clientPath) {
+        String transport = properties.getTransport() != null ? properties.getTransport()
+                : parent == null ? null : parent.getTransport();
+        ReqHelmeClient.Builder b = ReqHelmeClient.builder().timeout(TOKEN_REQUEST_TIMEOUT);
+        if (transport != null) {
+            return b.transport(bean(transport, HttpTransport.class, clientPath + ".transport")).build();
+        }
+        if (parent != null) {
+            b = ssl(b, parent.getSsl(), DEFAULTS_PATH + ".ssl");
+            b = proxy(b, parent.getProxy(), DEFAULTS_PATH + ".proxy");
+        }
+        b = ssl(b, properties.getSsl(), clientPath + ".ssl");
+        b = proxy(b, properties.getProxy(), clientPath + ".proxy");
+        return b.build();
     }
 
     private static TokenCacheOptions tokenOptions(ReqHelmeProperties.OAuth2 oauth2, String path) {

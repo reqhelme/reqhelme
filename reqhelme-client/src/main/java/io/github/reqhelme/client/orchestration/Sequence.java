@@ -1,6 +1,7 @@
 package io.github.reqhelme.client.orchestration;
 
 import io.github.reqhelme.client.context.ContextPropagator;
+import io.github.reqhelme.core.exception.ExecutorRejectedException;
 
 import java.time.Duration;
 import java.util.List;
@@ -134,7 +135,7 @@ public final class Sequence<T> {
             }));
         } catch (RejectedExecutionException e) {
             scope.close();
-            future.completeExceptionally(e);
+            future.completeExceptionally(new ExecutorRejectedException(scope.id(), e));
         }
         return future;
     }
