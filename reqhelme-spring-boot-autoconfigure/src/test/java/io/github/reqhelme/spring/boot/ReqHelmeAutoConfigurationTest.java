@@ -403,4 +403,19 @@ class ReqHelmeAutoConfigurationTest {
                     mock.verify(HttpMethod.GET, "/orders").withHeader("Authorization", "Bearer mock-token").times(1);
                 });
     }
+
+    @Test
+    void rejectedTokenSettingsAreValidatedAtStartup() {
+        runner.withPropertyValues(
+                        "reqhelme.clients.orders.base-url=" + url(),
+                        "reqhelme.clients.orders.auth.oauth2.token-uri=" + url() + "/oauth/token",
+                        "reqhelme.clients.orders.auth.oauth2.client-id=app",
+                        "reqhelme.clients.orders.auth.oauth2.client-secret=secret",
+                        "reqhelme.clients.orders.auth.oauth2.on-rejected-token=refresh",
+                        "reqhelme.clients.orders.auth.oauth2.rejected-token-statuses=401,500")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context).getFailure().hasStackTraceContaining("rejected-token-statuses");
+                });
+    }
 }

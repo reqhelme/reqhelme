@@ -5,9 +5,11 @@ import io.github.reqhelme.client.auth.Auth;
 import io.github.reqhelme.client.auth.AuthenticationException;
 import io.github.reqhelme.client.auth.JsonTokenEndpoint;
 import io.github.reqhelme.client.auth.OAuth2ClientCredentials;
+import io.github.reqhelme.client.auth.RejectedTokenPolicy;
 import io.github.reqhelme.client.auth.SharedTokenStore;
 import io.github.reqhelme.client.auth.TokenCacheOptions;
 import io.github.reqhelme.client.auth.TokenSource;
+import io.github.reqhelme.client.error.HttpClientErrorException;
 import io.github.reqhelme.core.exception.ReqHelmeConfigurationException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,6 +53,10 @@ class AuthTest {
             } else {
                 LoopbackServer.respond(exchange, 200, "text/plain", auth == null ? "anonymous" : auth);
             }
+        });
+        api.on("/me-403", exchange -> {
+            String auth = exchange.getRequestHeaders().getFirst("Authorization");
+            LoopbackServer.respond(exchange, "Bearer stale".equals(auth) ? 403 : 200, "text/plain", String.valueOf(auth));
         });
         other.on("/me", exchange -> LoopbackServer.respond(exchange, 200, "text/plain",
                 String.valueOf(exchange.getRequestHeaders().getFirst("Authorization"))));
@@ -288,5 +294,72 @@ class AuthTest {
                     .isInstanceOfSatisfying(AuthenticationException.class,
                             e -> assertThat(e.getTokenEndpointStatus()).hasValue(400));
         }
+    }
+
+    /** Hands out "stale" first, then "fresh", counting fetches. */
+    private static TokenSource staleThenFresh(AtomicInteger fetches) {
+        return deadline -> AccessToken.of(fetches.incrementAndGet() == 1 ? "stale" : "fresh", Duration.ofMinutes(10));
+    }
+
+    private ReqHelmeClient tokenClient(TokenCacheOptions options, AtomicInteger fetches) {
+        return ReqHelmeClient.builder().baseUrl(api.baseUrl())
+                .auth(Auth.tokens(staleThenFresh(fetches), options)).build();
+    }
+
+    @Test
+    void rejectedTokenIsRefreshedAndTheRequestRetriedByDefault() {
+        AtomicInteger fetches = new AtomicInteger();
+        try (ReqHelmeClient client = tokenClient(TokenCacheOptions.defaults(), fetches)) {
+            assertThat(client.get().uri("/me").retrieve().body(String.class)).isEqualTo("Bearer fresh");
+        }
+        assertThat(fetches).hasValue(2);
+    }
+
+    @Test
+    void refreshPolicyFailsTheRequestButTheNextOneUsesANewToken() {
+        AtomicInteger fetches = new AtomicInteger();
+        TokenCacheOptions options = TokenCacheOptions.defaults().onRejectedToken(RejectedTokenPolicy.REFRESH);
+        try (ReqHelmeClient client = tokenClient(options, fetches)) {
+            assertThatThrownBy(() -> client.get().uri("/me").retrieve().body(String.class))
+                    .isInstanceOfSatisfying(HttpClientErrorException.class,
+                            e -> assertThat(e.getStatus().value()).isEqualTo(401));
+            assertThat(client.get().uri("/me").retrieve().body(String.class)).isEqualTo("Bearer fresh");
+        }
+        assertThat(fetches).hasValue(2);
+    }
+
+    @Test
+    void failPolicyKeepsTheTokenAndFails() {
+        AtomicInteger fetches = new AtomicInteger();
+        TokenCacheOptions options = TokenCacheOptions.defaults().onRejectedToken(RejectedTokenPolicy.FAIL);
+        try (ReqHelmeClient client = tokenClient(options, fetches)) {
+            assertThatThrownBy(() -> client.get().uri("/me").retrieve().body(String.class))
+                    .isInstanceOf(HttpClientErrorException.class);
+            assertThatThrownBy(() -> client.get().uri("/me").retrieve().body(String.class))
+                    .isInstanceOf(HttpClientErrorException.class);
+        }
+        assertThat(fetches).hasValue(1);
+    }
+
+    @Test
+    void forbiddenCanCountAsARejectedToken() {
+        AtomicInteger defaults = new AtomicInteger();
+        try (ReqHelmeClient client = tokenClient(TokenCacheOptions.defaults(), defaults)) {
+            assertThatThrownBy(() -> client.get().uri("/me-403").retrieve().body(String.class))
+                    .isInstanceOf(HttpClientErrorException.class);
+        }
+        AtomicInteger fetches = new AtomicInteger();
+        try (ReqHelmeClient client = tokenClient(TokenCacheOptions.defaults().rejectionStatuses(401, 403), fetches)) {
+            assertThat(client.get().uri("/me-403").retrieve().body(String.class)).isEqualTo("Bearer fresh");
+        }
+        assertThat(fetches).hasValue(2);
+    }
+
+    @Test
+    void rejectionStatusesMustBeClientErrors() {
+        assertThatThrownBy(() -> TokenCacheOptions.defaults().rejectionStatuses(500))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> TokenCacheOptions.defaults().rejectionStatuses())
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

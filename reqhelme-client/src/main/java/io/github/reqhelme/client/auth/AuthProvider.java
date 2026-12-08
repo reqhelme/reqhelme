@@ -1,6 +1,7 @@
 package io.github.reqhelme.client.auth;
 
 import io.github.reqhelme.client.http.ClientRequest;
+import io.github.reqhelme.client.http.HttpStatus;
 
 /**
  * Adds credentials to outgoing requests. Called once per physical attempt, after interceptors and
@@ -16,11 +17,16 @@ public interface AuthProvider {
     void apply(ClientRequest.Builder request, AuthContext context);
 
     /**
-     * The server answered 401 to a request carrying credentials from this provider. Return
-     * {@code true} to replay the request once with fresh credentials (only repeatable bodies,
-     * within the deadline). The default does not replay.
+     * The server rejected the credentials of a request from this provider (a status for which
+     * {@link #isRejection} is {@code true}). Return {@code true} to replay the request once with
+     * fresh credentials (only repeatable bodies, within the deadline). The default does not replay.
      */
     default boolean onUnauthorized(ClientRequest rejected, AuthContext context) {
         return false;
+    }
+
+    /** Whether a response status means the credentials were rejected. The default is {@code 401}. */
+    default boolean isRejection(int status) {
+        return status == HttpStatus.UNAUTHORIZED.value();
     }
 }

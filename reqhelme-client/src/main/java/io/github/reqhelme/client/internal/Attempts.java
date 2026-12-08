@@ -100,8 +100,8 @@ final class Attempts {
                     breaker.onSuccess(duration);
                 }
             }
-            if (status == 401 && auth != null && !authReplayed && request.body().repeatable()
-                    && auth.onUnauthorized(sent, authContext)) {
+            if (auth != null && !authReplayed && auth.isRejection(status)
+                    && auth.onUnauthorized(sent, authContext) && request.body().repeatable()) {
                 authReplayed = true;
                 attempt--;
                 discard(response);
