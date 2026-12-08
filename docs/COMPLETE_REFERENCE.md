@@ -1,6 +1,6 @@
 # ReqHelme complete reference
 
-The authoritative description of ReqHelme `1.1.0`: every module, feature, configuration
+The authoritative description of ReqHelme `1.1.1`: every module, feature, configuration
 property, default and extension contract. It is written from the implementation. Where something
 is planned but not implemented, this document says so.
 
@@ -28,15 +28,21 @@ New to ReqHelme? Start with [GETTING_STARTED.md](GETTING_STARTED.md).
   - [Status handlers](#status-handlers)
   - [Redirects](#redirects)
   - [Request templates](#request-templates)
+  - [HTTP utility types](#http-utility-types)
 - [3. Execution](#3-execution)
   - [Request lifecycle](#request-lifecycle)
   - [Deadlines and timeouts](#deadlines-and-timeouts)
   - [Execution: sync, async and cancellation](#execution-sync-async-and-cancellation)
   - [Context propagation](#context-propagation)
+  - [Header providers](#header-providers)
   - [Outcomes and results](#outcomes-and-results)
 - [4. Exception handling](#exception-handling)
+  - [Mapping failures to your exceptions](#mapping-failures-to-your-exceptions)
+  - [Handlers from a shared library](#handlers-from-a-shared-library)
 - [5. Resources and admission](#5-resources-and-admission)
   - [Transport and connection pools](#transport-and-connection-pools)
+  - [Transport options and custom transports](#transport-options-and-custom-transports)
+  - [OkHttp transport](#okhttp-transport)
   - [Resource groups](#resource-groups)
   - [Admission: concurrency, priority, adaptive limits](#admission-concurrency-priority-adaptive-limits)
   - [TLS, proxies and certificates](#tls-proxies-and-certificates)
@@ -47,8 +53,15 @@ New to ReqHelme? Start with [GETTING_STARTED.md](GETTING_STARTED.md).
   - [Fallbacks](#fallbacks)
   - [Hedging](#hedging)
   - [Resilience4j](#resilience4j)
+  - [Changing policies at runtime](#changing-policies-at-runtime)
+  - [Standalone resilience components](#standalone-resilience-components)
 - [7. Authentication](#authentication)
+  - [Token caching and renewal](#token-caching-and-renewal)
+  - [Token sources](#token-sources)
+  - [Sharing tokens between instances](#sharing-tokens-between-instances)
+  - [HMAC request signing](#hmac-request-signing)
 - [8. Caching, cached fallback and revalidation](#caching-cached-fallback-and-revalidation)
+  - [Cache storage API](#cache-storage-api)
 - [9. Observability](#9-observability)
   - [Logging](#logging)
   - [Request summaries and observers](#request-summaries-and-observers)
@@ -57,13 +70,22 @@ New to ReqHelme? Start with [GETTING_STARTED.md](GETTING_STARTED.md).
   - [Dashboard](#dashboard)
 - [10. Orchestration](#orchestration)
 - [11. Remote asynchronous operations](#remote-asynchronous-operations)
+  - [Idempotency and reconciliation](#idempotency-and-reconciliation)
+  - [Webhooks and callbacks](#webhooks-and-callbacks)
 - [12. Streaming](#streaming)
+  - [WebSocket](#websocket)
 - [13. Routing: load balancing and shadow traffic](#13-routing-load-balancing-and-shadow-traffic)
 - [14. Testing and mocking](#14-testing-and-mocking)
+  - [Test API reference](#test-api-reference)
 - [15. Spring Boot integration](#15-spring-boot-integration)
+  - [Beans and back-off](#beans-and-back-off)
+  - [Customizers](#customizers)
+  - [Reusable client types](#reusable-client-types)
 - [16. Configuration reference](#16-configuration-reference)
+  - [Unavailable as properties](#unavailable-as-properties)
 - [17. Feature interactions](#17-feature-interactions)
 - [18. Extension development](#18-extension-development)
+  - [Core types for extension authors](#core-types-for-extension-authors)
 - [19. Performance](#19-performance)
 - [20. Production guide](#20-production-guide)
 - [21. Troubleshooting](#21-troubleshooting)
@@ -241,10 +263,12 @@ ReqHelmeClient d = c.mutate().timeout(Duration.ofSeconds(1)).build();   // a new
 | `defaultStatusHandler(predicate, handler)` | none | [Status handlers](#status-handlers) |
 | `requestInterceptor(...)`, `requestInterceptors(consumer)` | none | |
 | `requestInitializer(...)`, `requestInitializers(consumer)` | none | |
-| `converters(consumer)`, `requestConverter(...)`, `responseConverter(...)` | discovered | |
-| `discoverConverters(boolean)` | `true` | `ServiceLoader` discovery of `BodyConverterProvider` |
+| `headerProvider(HeaderProvider, String... hostPatterns)` | none | Per-request headers, only to matching hosts (all hosts without patterns); see [Header providers](#header-providers) |
+| `converters(consumer)` | `byte[]`, `String`, form data, then discovered converters | Edit a copy of the ordered list (add, insert, replace, remove) |
+| `requestConverter(...)`, `responseConverter(...)` | none | Consulted before the shared list, for one direction only |
+| `discoverConverters(boolean)` | `true` | `ServiceLoader` discovery of `BodyConverterProvider`; call before `converters(...)` |
 | `bufferContent(BiPredicate<URI, HttpMethod>)` | none | Buffer matching responses fully so they can be read more than once |
-| `transport(HttpTransport)` | JDK `HttpClient` | Not closed by ReqHelme |
+| `transport(HttpTransport)` | JDK `HttpClient` | Not closed by ReqHelme. Cannot be combined with the transport options below; see [Transport options and custom transports](#transport-options-and-custom-transports) |
 | `timeout(Duration)` | 30 s | Total deadline per request |
 | `connectTimeout(Duration)` | 5 s | |
 | `readInactivityTimeout(Duration)` | 15 s | Maximum gap between body chunks |
@@ -266,9 +290,12 @@ ReqHelmeClient d = c.mutate().timeout(Duration.ofSeconds(1)).build();   // a new
 | `circuitBreaker()`, `circuitBreaker(CircuitBreakerPolicy)` | off | |
 | `rateLimit(RateLimitPolicy)` | off | |
 | `hedging(HedgePolicy)` | off | |
+| `runtimePolicies(RuntimePolicies)` | none | Policies changed while the client runs; see [Changing policies at runtime](#changing-policies-at-runtime) |
 | `auth(AuthProvider)`, `auth(AuthProvider, String... hosts)` | none | Credentials only to the base URL's host, or the listed hosts |
 | `responseCache(ResponseCache)` | in-memory LRU per client | |
-| `exceptionHandler(type, mapper)`, `exceptionHandlers(ExceptionHandlers)` | none | |
+| `exceptionHandler(type, ExceptionMapper)`, `exceptionHandler(type, Function<E, RuntimeException>)` | none | Client-scoped mapping; the `Function` form ignores the `RequestContext` |
+| `endpointExceptionHandler(method, uriTemplate, type, mapper)` | none | Endpoint-scoped mapping |
+| `exceptionHandlers(ExceptionHandlers)` | none | Shared global, host and client handlers |
 | `observer(RequestObserver)`, `lifecycleListener(LifecycleListener)` | none | |
 | `logging()`, `logging(LoggingOptions)` | off | |
 | `clock(MonotonicClock)` | system | For tests |
@@ -295,13 +322,14 @@ Start a request with `get()`, `head()`, `delete()`, `options()`, `post()`, `put(
 | `retry(RetryPolicy)` | Override the client's retry policy |
 | `idempotent()`, `idempotencyKey(String)` | Declare replay safety |
 | `hedge(HedgePolicy)`, `noHedge()` | Hedging for this request |
-| `cache(Duration)`, `cacheFallback(Duration[, triggers])`, `cachePartition(String)`, `deduplicate()` | GET only |
+| `cache(Duration)`, `cacheFallback(Duration[, triggers])`, `deduplicate()` | GET only: on any other method they throw `ReqHelmeConfigurationException` |
+| `cachePartition(String)` | Separates cached and deduplicated entries |
 | `recoveryBudget(Duration)` | Reserve part of the deadline for a fallback |
 | `logging()`, `logging(LoggingOptions)` | Log this request |
 | `converter`, `responseConverter`, (body specs) `requestConverter`, `hint(key, value)` | Conversion |
 | `exceptionHandler(type, mapper)` | Request-scoped exception mapping |
 | Body specs: `body(Object)`, `body(T, TypeRef<T>)`, `body(StreamingBody)`, `contentType`, `contentLength` | [Bodies](#bodies-and-content-types) |
-| **Terminal:** `retrieve()` then a response method; `exchange(fn[, close])`, `exchangeForRequiredValue(...)`, `exchangeAsync(fn)` | Starts execution |
+| **Terminal:** `retrieve()` then a response method; `exchange(fn[, close])`, `exchangeForRequiredValue(fn[, close])`, `exchangeAsync(fn)` | Starts execution |
 
 > Settings methods only record values. Nothing is sent and the deadline does not start until a
 > terminal response method (`body`, `toEntity`, `bodyAsync`, `exchange`, ...) is called.
@@ -315,17 +343,26 @@ Start a request with `get()`, `head()`, `delete()`, `options()`, `post()`, `put(
 | `onStatus(predicate, handler)` | `ResponseSpec` | Request-level status handler, checked before client defaults |
 | `acceptStatus(int...)` | `ResponseSpec` | Treat these statuses as normal answers, e.g. `acceptStatus(404)` |
 | `hint(key, value)` | `ResponseSpec` | Conversion hint |
-| `body(Class / TypeRef)` | `T` or `null` | |
-| `requiredBody(...)` | `T` | Throws if there is no body |
-| `toEntity(...)`, `toBodilessEntity()` | `ResponseEntity` | Status, headers, body |
-| `bodyAsync`, `toEntityAsync`, `toBodilessEntityAsync` | `CompletableFuture` | Cancelling the future cancels the request |
-| `bodyOrElse(type, fallback)`, `bodyOrDefault(type, value)`, `bodyAsyncOrElse` | `T` | [Fallbacks](#fallbacks) |
-| `toResult(...)`, `toResultAsync(...)` | `RequestResult<T>` | Never throws for request failures |
+| `body(Class / TypeRef)` | `T` or `null` | `null` for 204, 304, HEAD, an empty body, or `Void.class` |
+| `requiredBody(Class / TypeRef)` | `T` | Throws if there is no body |
+| `toEntity(Class / TypeRef)`, `toBodilessEntity()` | `ResponseEntity` | Status, headers, body |
+| `bodyAsync`, `toEntityAsync` (`Class / TypeRef`), `toBodilessEntityAsync` | `CompletableFuture` | Cancelling the future cancels the request |
+| `bodyOrElse(Class / TypeRef, fallback)`, `bodyOrDefault(Class, value)`, `bodyAsyncOrElse(Class, fallback)` | `T` | [Fallbacks](#fallbacks) |
+| `toResult(Class / TypeRef)`, `toResultAsync(Class)` | `RequestResult<T>` | Never throws for request failures |
 
 `exchange((request, response) -> ...)` gives raw access: the status is not checked and no handlers
 run. The response is closed after the function returns. With `exchange(fn, false)` the caller owns
-the response (and its admission permit) until it is closed. `exchangeAsync(fn)` runs the exchange
-asynchronously.
+the response (and its admission permit) until it is closed. `exchangeForRequiredValue(fn[, close])`
+works the same but throws `IllegalStateException` if the function returns `null`.
+`exchangeAsync(fn)` runs the exchange asynchronously and always closes the response.
+
+The `response` passed to an exchange function is a `ConvertibleResponse` (a `ClientResponse` with
+`status()`, `headers()`, `body()` and `close()`):
+
+| Method | Effect |
+|---|---|
+| `bodyTo(Class / TypeRef)` | Converts the body with the client's and request's converters; `null` when empty |
+| `createException()` | Creates (does not throw) the `HttpStatusException` that `retrieve()` would raise for this response |
 
 `ResponseEntity<T>` is a record: `status()`, `headers()`, `body()`, `hasBody()`.
 
@@ -343,6 +380,29 @@ Variables in the path and in query parameters are strictly encoded, so `/` and `
 cannot change the URL structure. The URI template (`/customers/{id}`) is kept for logs, metrics,
 the dashboard and endpoint-scoped exception handlers. The expanded URI is not used there, which
 keeps metric cardinality low.
+
+The `UriBuilder` passed to `uri(b -> ...)` is mutable and single-use:
+
+| Method | Effect |
+|---|---|
+| `path(String)` | Appends raw template text to the path |
+| `pathSegment(String...)` | Appends segments, each prefixed by `/`; a `/` inside a segment is encoded |
+| `queryParam(name, Object...)`, `queryParam(name, Collection)` | Adds values; no values gives `?name` |
+| `queryParamIfPresent(name, Optional)` | Adds the parameter only when the optional has a value (a collection value adds each element) |
+| `replaceQueryParam(name, Object...)` | Replaces all values; no values removes the parameter |
+| `fragment(String)` | Sets the fragment |
+| `build(Object...)`, `build(Map)` | Expands remaining `{variables}` with positional or named values, then default variables |
+
+Values given to `queryParam` and `pathSegment` are strictly encoded. Strings containing `{var}` are
+treated as templates and expanded at `build` time.
+
+URI handling is pluggable through `UriBuilderFactory` (`uriString(template)`, `builder()`,
+`expand(template, Object...)`, `expand(template, Map)`, `resolve(URI)`); implementations are
+immutable. The default is `DefaultUriBuilderFactory`: `new DefaultUriBuilderFactory()` or
+`new DefaultUriBuilderFactory(baseUrl, defaultVariables)` (the base URL must be absolute), plus the
+copies `withBaseUrl(String)` and `withDefaultVariables(Map)`. `resolve` combines a relative `URI`
+with the base URL and returns absolute ones unchanged. Setting `builder.uriBuilderFactory(...)`
+replaces URI handling completely: `baseUrl` and `defaultUriVariables` are then ignored.
 
 Header precedence, from lowest to highest: client default headers, [request scope](#orchestration)
 headers, request headers. `removeHeader` removes a default.
@@ -363,11 +423,17 @@ client.get().uri("/orders").apiVersion("3").retrieve().body(Orders.class);
 | Body | How it is sent |
 |---|---|
 | Any object | Converted by the first matching converter for the content type (JSON by default with Jackson) |
-| `String`, `byte[]` | As is |
+| `String` | As is; default content type `text/plain;charset=UTF-8` |
+| `byte[]` | As is; default content type `application/octet-stream` |
+| `java.nio.file.Path` | Streamed from disk; repeatable; default content type `application/octet-stream` |
+| `InputStream` | Streamed; **not repeatable**; default content type `application/octet-stream` |
 | `FormData` | `application/x-www-form-urlencoded` |
-| `MultipartData` | `multipart/form-data`; file parts are streamed from disk |
+| `MultipartData` | `multipart/form-data`; file and stream parts are streamed |
 | `StreamingBody` (`out -> ...`) | Streamed; **not repeatable**, so it is never resent by retries or hedging |
 | `body(value, TypeRef)` | Generic types keep their type for serialization |
+
+`contentType(...)` overrides the default. For streamed bodies, `contentLength(n)` sets the length;
+for in-memory bodies it must match.
 
 ```java
 client.post().uri("/files").body(MultipartData.create()
@@ -376,11 +442,64 @@ client.post().uri("/files").body(MultipartData.create()
 client.post().uri("/login").body(FormData.of("user", "a").add("password", secret));
 ```
 
+`FormData` is an ordered multi-value map: `create()`, `of(name, value, name, value, ...)`,
+`add`, `set`, `remove`, `get(name)` (all values), `getFirst`, `asMap()`, `isEmpty()`. Responses
+with `application/x-www-form-urlencoded` can be read as `FormData` too.
+
+`MultipartData`:
+
+| Method | Part |
+|---|---|
+| `part(name, value)` | Value written by its runtime type. Without a content type, `String` parts get none, `byte[]`, `Path` and `InputStream` get `application/octet-stream`, and other values the converter's default |
+| `part(name, value, MediaType)` | Value converted for this content type, e.g. JSON metadata |
+| `part(name, value, TypeRef, MediaType)` | Generic value |
+| `file(name, Path, MediaType)` | File streamed from disk; the file name is the path's last element |
+| `file(name, filename, content, MediaType)` | Any content (`byte[]`, `InputStream`, ...) sent with a file name |
+| `add(MultipartData.Part)` | Full control, including per-part headers: `new Part(name, value, type, filename, contentType, headers)` |
+| `parts()`, `isRepeatable()` | Read-only parts; `false` when any part is an `InputStream` |
+
+Part values may be `String`, `byte[]`, `Path`, `InputStream` (not repeatable) or anything a
+registered converter can write. Multipart is written by the request itself, not by a
+`BodyConverter`.
+
 ### Conversion and Jackson
 
-Converters implement `BodyConverter` (`canRead`, `canWrite`, `read`, `write`,
-`supportedMediaTypes`). Built in: `String`, `byte[]`, forms and multipart. `reqhelme-jackson`
-adds JSON through `ServiceLoader` (`BodyConverterProvider`).
+Built-in converters, in order: `ByteArrayConverter` (`byte[]`), `StringConverter` (`String`) and
+`FormConverter` (`FormData`, reads and writes), then converters discovered through
+`ServiceLoader` (`BodyConverterProvider`), such as JSON from `reqhelme-jackson`. The first converter
+that accepts the type and content type wins. `discoverConverters(false)` leaves out discovered ones.
+
+The `BodyConverter` SPI:
+
+| Method | Contract |
+|---|---|
+| `canRead(Type type, MediaType contentType)` | `contentType` is `null` when the response has none |
+| `canWrite(Type type, MediaType contentType)` | `contentType` is `null` when the converter may choose |
+| `supportedMediaTypes(Type)` | Most preferred first; used for the default `Accept` header |
+| `read(Type, MediaType, InputStream, ConversionHints)` | Returns the value; must not close the stream |
+| `write(Object, Type, MediaType, OutputStream, ConversionHints)` | Writes with the resolved content type; must not close the stream |
+| `defaultContentType(Type)` (default method) | Content type when none was requested: the first non-wildcard supported type, else `application/octet-stream` |
+
+`BodyConverterProvider` has `create()` (called once per process; the converter must be thread-safe)
+and `order()` (default 0; lower comes first). Register it in
+`META-INF/services/io.github.reqhelme.client.convert.BodyConverterProvider`.
+
+`ConversionHints` carries the request's `hint(key, value)` entries to converters: `get(key)`,
+`get(key, Class)` (`null` if absent or of another type), `isEmpty()`, `asMap()`, plus the factories
+`empty()` and `of(Map)`.
+
+`TypeRef` captures generic types: `new TypeRef<List<Order>>() {}`, or `TypeRef.of(Type)` for a
+reflective type you already have.
+
+`reqhelme-jackson` provides `JacksonJsonConverter`:
+- `JacksonJsonConverter.of(ObjectMapper)` uses the mapper as is and never reconfigures it;
+  `createDefault()` uses a plain `JsonMapper`.
+- Media types `application/json` and `application/*+json`; default content type
+  `application/json`.
+- `String`, `byte[]`, `FormData` and `InputStream` are left to the built-in converters, so JSON
+  never re-encodes a raw string.
+- `.hint(JacksonJsonConverter.HINT_VIEW, Public.class)` (key `"jackson.view"`) reads and writes
+  with a Jackson view.
 
 ```java
 JsonMapper mapper = JsonMapper.builder().addModule(myModule).build();
@@ -397,7 +516,7 @@ In Spring Boot the application's `JsonMapper` bean is used automatically. For on
 (available to converters as `ConversionHints`).
 
 Conversion runs inside the deadline. A failure raises `ConversionException`, which keeps the
-original cause.
+original cause; `getDirection()` is `SERIALIZE` or `DESERIALIZE`.
 
 ### Interceptors and initializers
 
@@ -421,18 +540,36 @@ ReqHelmeClient client = ReqHelmeClient.builder().requestInterceptor(timing).buil
 ### Status handlers
 
 `retrieve()` throws `HttpClientErrorException` (4xx), `HttpServerErrorException` (5xx) or
-`UnknownHttpStatusException` (unknown series). Each keeps the status, the redacted headers and up
-to 64 KiB of the body (`getResponseBodyAsString()`, `getResponseBodyAs(Type)`). Handlers replace
-this behavior:
+`UnknownHttpStatusException` (a status outside 100–599). All are `HttpStatusException`s:
+
+| Method | Returns |
+|---|---|
+| `getStatus()`, `getResponseHeaders()` | Status and read-only response headers |
+| `getResponseBodyAsByteArray()` | A copy of the captured body, at most `HttpStatusException.MAX_CAPTURED_BODY_BYTES` (64 KiB) |
+| `isResponseBodyTruncated()` | Whether the body was cut at that limit |
+| `getResponseBodyAsString()` | The captured body in the response charset (UTF-8 when none) |
+| `getResponseBodyAs(Class / TypeRef)` | The captured body converted with the client's converters; `null` if empty |
+
+The message holds method, redacted URI and status, never the body. `HttpStatusException.create(...)`
+builds the right subtype; its `ErrorBodyReader` argument is the function `getResponseBodyAs` uses
+(without one, `getResponseBodyAs` throws `IllegalStateException`).
+
+Status handlers (`ResponseErrorHandler`) replace this behavior. A handler that throws fails the
+request; a handler that returns normally accepts the response and body extraction continues.
+`ResponseErrorHandler.ACCEPT` does just that:
 
 ```java
 builder.defaultStatusHandler(HttpStatus::is4xxClientError, (request, response) -> {
     throw new BadRequestException(new String(response.body().readNBytes(1024)));
 });
 client.get().uri("/x").retrieve().onStatus(s -> s.value() == 409, (req, res) -> { throw new Conflict(); });
+client.delete().uri("/x").retrieve().onStatus(s -> s.value() == 404, ResponseErrorHandler.ACCEPT).toBodilessEntity();
 ```
 
 Request handlers are checked first, then client defaults. The first match wins.
+
+A body larger than `maxResponseBodySize` fails with `ResponseTooLargeException`; `getLimit()`
+returns the configured limit in bytes.
 
 ### Redirects
 
@@ -460,6 +597,22 @@ Every template method returns a new template, so templates are safe to share. Av
 `resourceGroup`, `logging`, `retry`, `auth`, `cachePartition`, `recoveryBudget`, converters,
 `exceptionHandler` and `customize`.
 
+### HTTP utility types
+
+Plain types in `io.github.reqhelme.client.http`, used throughout the API:
+
+| Type | What it offers |
+|---|---|
+| `HttpHeaders` | Case-insensitive, ordered, multi-value headers: `add`, `addAll`, `set`, `setAll`, `remove`, `get` (list), `getFirst`, `contains`, `names`, `getContentType`/`setContentType`, `getContentLength`, `getAccept`/`setAccept`, `copy()`, `readOnly()`. Names must be RFC 9110 tokens (`isToken`); values must not contain CR, LF or NUL. Mutable and not thread-safe; `readOnly()` gives a shareable snapshot. Constants for common names and `CREDENTIAL_HEADER_KEYS` (`authorization`, `proxy-authorization`, `cookie`) |
+| `MediaType` | `parse`, `parseList`, `type`, `subtype`, `parameter`, `charset`, `withParameter`, `withCharset`, `withoutParameters`, `includes`, `isCompatibleWith`, `suffix`; constants such as `APPLICATION_JSON`, `APPLICATION_NDJSON`, `TEXT_EVENT_STREAM`, `MULTIPART_FORM_DATA` |
+| `HttpStatus` | Record with `value()`; `of(int)`, `is1xxInformational` ... `is5xxServerError`, `isError()` (4xx or 5xx), `isKnownSeries()` (100–599), `reasonPhrase()` (empty when unknown); constants for common codes |
+| `HttpMethod` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `TRACE`, `valueOf(String)` for others; `isSafe()`, `isIdempotent()` |
+| `ClientRequest` | What interceptors and transports see: `requestId()`, `method()`, `uri()`, `headers()`, `attributes()`, `body()`, `mutate()`. `ClientRequest.builder(method, uri)` creates one. `redactedUri(URI)` returns scheme, host, port and path only. The attribute `URI_TEMPLATE_ATTRIBUTE` holds the URI template |
+| `RequestBody` | Sealed: `empty()`, `ofBytes`, `ofFile(Path)`, `ofStream(StreamingBody, length)`; `contentLength()` (-1 when unknown) and `repeatable()` |
+| `RetryAfter` | `parse(String)` and `from(HttpHeaders)`: delay seconds or an HTTP date as a `Duration`; `ZERO` for a past date, `null` when absent or malformed |
+| `HostPattern` | `parse("api.example.com" / "*.example.com" / "https://host:8443")`, `matches(URI)`, `isExact()`, `normalize(host)`. Exact on normalized names, never by substring; `*.` matches subdomains only |
+| `UriSchemes` | `HTTP`, `HTTPS`, default ports, `isHttp` (http or https), `isHttps`, `effectivePort(scheme, port)` / `effectivePort(URI)` (explicit port or the scheme default; -1 if unknown) |
+
 ---
 
 ## 3. Execution
@@ -486,6 +639,8 @@ sequenceDiagram
 
 Phases (`ExecutionPhase`): `QUEUED` (async only), `ADMISSION`, `PREPARE`, `SERIALIZE`,
 `AWAIT_RESPONSE`, `READ_BODY`, `COMPLETED`. Each request records the time spent in each phase.
+`ExecutionPhase.maySendRequest()` is true from `AWAIT_RESPONSE` on: a failure in such a phase may
+have reached the server.
 
 ### Deadlines and timeouts
 
@@ -532,9 +687,22 @@ builder.contextPropagator(ContextPropagator.ofMap(MDC::getCopyOfContextMap, MDC:
        .contextPropagator(ContextPropagator.threadLocal(TENANT));
 ```
 
-Context is captured when an async request is submitted and restored around the work on the worker
-thread, then removed. Previous values are restored afterwards. `Parallel`, `OrderedExecutor` and
-`Sequence.executeAsync(timeout, executor, propagators)` accept propagators as well. A failing propagator never stops the others from being restored.
+Context is captured when an async request is submitted and restored on the worker thread around
+the work. Afterwards the worker gets back exactly what it had before; the scope never just clears
+it. `Parallel`, `OrderedExecutor` and `Sequence.executeAsync(timeout, executor, propagators)` accept
+propagators as well. A failing propagator never stops the others from being restored. Synchronous
+calls run on the caller's thread and need no propagation.
+
+A custom propagator implements three small types:
+
+| Type | Contract |
+|---|---|
+| `ContextPropagator.capture()` | Runs on the submitting thread; returns a `Snapshot`. Capture immutable copies, never live objects such as a servlet request |
+| `Snapshot.restore()` | Runs on the worker before the work; installs the captured state and returns a `Scope` |
+| `Scope.close()` | Runs after the work; puts back the worker's previous state. `Scope.NOOP` does nothing |
+
+`ContextPropagator.threadLocal(ThreadLocal)` and `ContextPropagator.ofMap(getCopy, set, clear)` are
+ready-made: they restore the previous value (or remove it when there was none).
 
 ### Header providers
 
@@ -576,8 +744,17 @@ remote outcome (`RemoteOutcome`):
 | `UNKNOWN` | May or may not have been processed: reconcile before resending |
 | `CANCELLED` | Cancelled locally |
 
-`toResult(Type)` returns a `RequestResult<T>` (`body`, `status`, `headers`, `failure`, request id,
-timings) and never throws for request failures: `isSuccess()`, `bodyIfPresent()`, `orElseThrow()`.
+`toResult(Class / TypeRef)` returns a `RequestResult<T>` and never throws for request failures:
+
+| Component / method | Content |
+|---|---|
+| `body()` | Converted body; `null` on failure or an empty body |
+| `status()` | HTTP status; `null` if no response was received |
+| `headers()` | Read-only response headers; empty without a response |
+| `failure()` | The (mapped) failure, or `null` on success |
+| `remoteOutcome()` | What is known about the remote effect (`ACCEPTED` for a successful 202) |
+| `requestId()`, `elapsed()`, `phases()` | Diagnostic id, total time, time per `ExecutionPhase` |
+| `isSuccess()`, `bodyIfPresent()`, `orElseThrow()` | `failure() == null`; `Optional` body; body or the failure rethrown |
 
 ---
 
@@ -603,6 +780,10 @@ All failures are `ReqHelmeException`s (unchecked) carrying `getRequestId()`, `ge
 
 Messages never contain credentials, header values or query strings.
 
+`ReqHelmeIOException` is the one checked exception: an `IOException` that carries a
+`ReqHelmeException` (`getFailure()`) through code that only allows `IOException`, such as
+converters, transports and body streams. ReqHelme unwraps it, so callers see the original failure.
+
 ### Mapping failures to your exceptions
 
 Handlers are scoped. **Resolution order: request → endpoint → client → host → global.** The first
@@ -614,7 +795,7 @@ ExceptionHandlers handlers = ExceptionHandlers.builder()
         .global(ReqHelmeTimeoutException.class, e -> new UpstreamTimeout(e))
         .host("*.payments.example.com", HttpServerErrorException.class, e -> new PaymentsDown(e))
         .client("customers", HttpClientErrorException.class, (e, ctx) -> new CustomerApiError(ctx.uriTemplate(), e))
-        .endpoint(HttpMethod.GET, "/customers/{id}", HttpClientErrorException.class, e -> new CustomerNotFound(e))
+        .endpoint(HttpMethod.GET, "/customers/{id}", HttpClientErrorException.class, (e, ctx) -> new CustomerNotFound(e))
         .build();
 ReqHelmeClient client = ReqHelmeClient.builder().exceptionHandlers(handlers).build();
 
@@ -637,6 +818,10 @@ public class PartnerErrors {
 Rules:
 - A handler method takes `(E)` or `(E, RequestContext)` and returns the exception to throw. It may
   return the original. `@ReqHelmeAdvice` beans must not be proxied.
+- `@ReqHelmeExceptionHandler` without a value handles the type of the first parameter.
+  `@ReqHelmeExceptionHandler({TimeoutA.class, TimeoutB.class})` names the handled types explicitly.
+- A mapper that returns `null` keeps the original exception. Mappers only change which exception
+  is thrown; they cannot turn a failure into a result. Use [fallbacks](#fallbacks) for that.
 - Host patterns: `api.example.com`, `*.example.com`, or an origin (`https://api.example.com:8443`).
   An advice can't combine hosts and clients.
 - Handlers registered for a supertype never receive `ReqHelmeCancelledException`. Register for it
@@ -656,8 +841,8 @@ What a mapper can inspect:
 |---|---|---|
 | HTTP status | `HttpClientErrorException`, `HttpServerErrorException`, `UnknownHttpStatusException` | `getStatus()`, `getResponseHeaders()`, `getResponseBodyAsString()`, `getResponseBodyAs(Type.class)` (body kept up to 64 KiB) |
 | Timeout | `ReqHelmeTimeoutException` | `getKind()`, `getLimit()`, `getElapsed()`, `getRemoteOutcome()` (`NOT_SENT` or `UNKNOWN`) |
-| Network | `TransportException` | `getKind()` (DNS, connect, TLS, I/O), `getRemoteOutcome()` |
-| Body conversion | `ConversionException` | `getDirection()` (serialize or deserialize) |
+| Network | `TransportException` | `getKind()` (`DNS`, `CONNECT`, `TLS`, `IO`, `PROTOCOL`), `getRemoteOutcome()` |
+| Body conversion | `ConversionException` | `getDirection()` (`SERIALIZE` or `DESERIALIZE`) |
 | Token endpoint | `AuthenticationException` | `getTokenEndpointStatus()` (e.g. 400, 429), the failure as `getCause()` |
 | Circuit breaker open | `CircuitBreakerOpenException` | `getBreakerName()` |
 | Rate limit, admission | `RateLimitedException`, `AdmissionRejectedException` | `getLimiterName()` on admission rejections |
@@ -691,6 +876,19 @@ public class OrderServiceErrors {
 Advice beans with the same order are combined, and a conflict between them fails at startup. In
 plain Java the same is available as `libraryHandlers.overriddenBy(applicationHandlers)`.
 
+`ExceptionHandlers` is immutable:
+
+| Method | Effect |
+|---|---|
+| `builder()`, `empty()`, `isEmpty()` | Create; the empty set |
+| `Builder.global`, `.host`, `.client`, `.endpoint` | Register for a scope. All take an `ExceptionMapper` `(e, ctx) -> ...`; `global` and `host` also take a `Function` `e -> ...` |
+| `Builder.advice(Object)` | Register the `@ReqHelmeExceptionHandler` methods of an `@ReqHelmeAdvice` object |
+| `Builder.add(Scope, selector, type, mapper)` | Register for any `ExceptionHandlers.Scope` (`REQUEST`, `ENDPOINT`, `CLIENT`, `HOST`, `GLOBAL`); the selector is the endpoint, client name or host pattern |
+| `merge(other)` | Combine two sets; conflicting registrations are rejected |
+| `overriddenBy(other)` | Combine; `other` replaces registrations with the same scope, selector and type |
+| `registrations()` | The `Registration(scope, selector, type, mapper)` list |
+| `resolve(failure, context)` | The registration that would handle the failure, or `null` |
+
 ---
 
 ## 5. Resources and admission
@@ -704,6 +902,81 @@ transport with `builder.transport(...)`: the OkHttp transport, a `MockHttp`, or 
 `HttpTransport`. The transport reports its features via `capabilities()` (`TransportCapabilities`:
 active cancellation, HTTP/2, connect-phase timings, per-request connect timeout, write timeout).
 
+### Transport options and custom transports
+
+The builder's transport settings (`connectTimeout`, `readInactivityTimeout`, `ssl`, `sslContext`,
+`proxy`, `http2`, `maxResponseBodySize` and `transportOptions`) configure the **built-in** JDK
+transport. Combined with `transport(...)`, `build()` throws `ReqHelmeConfigurationException`,
+because the custom transport would silently ignore them. The exception is a transport whose
+`HttpTransport.ignoresTransportOptions()` returns `true`; only test doubles should do that.
+`MockHttp` does, so application configuration still loads when a test swaps the transport.
+
+Configure a custom transport directly instead. All settings are in one immutable record:
+
+| `TransportOptions` component | `DEFAULTS` | Wither |
+|---|---|---|
+| `connectTimeout` | 5 s (always capped by the request deadline) | `withConnectTimeout` |
+| `readInactivityTimeout` | 15 s; `null` for none | `withReadInactivityTimeout` |
+| `http2` | `true` | `withHttp2` |
+| `tls` | `TlsSettings.defaults()` | `withTls` |
+| `proxy` | `ProxySettings.jvmDefault()` | `withProxy` |
+| `maxResponseBodyBytes` | -1 (unlimited) | `withMaxResponseBodyBytes` (positive or -1) |
+
+Equal options share one pool; any difference gets its own.
+
+```java
+TransportOptions options = TransportOptions.DEFAULTS
+        .withConnectTimeout(Duration.ofSeconds(2))
+        .withTls(TlsSettings.defaults().trustStore(privateCa));
+JdkHttpTransport jdk = JdkHttpTransport.create(options);     // you own it: close it on shutdown
+ReqHelmeClient client = ReqHelmeClient.builder().transport(jdk).build();
+```
+
+`JdkHttpTransport` factories:
+
+| Factory | Result |
+|---|---|
+| `create()` | Own `HttpClient` with `TransportOptions.DEFAULTS` |
+| `create(TransportOptions)` | Own `HttpClient`; options it cannot honor (e.g. a SOCKS proxy) throw `ReqHelmeConfigurationException` |
+| `wrap(HttpClient, Duration readInactivityTimeout)` | Uses your client; never closes it. Turn its redirects off, ReqHelme follows them |
+| `shared()` | Process-wide transport with default options; never closed by clients |
+
+Transports from `create` own their `HttpClient` and close it in `close()`. JDK redirects are always
+off in `create`, because destination checks are ReqHelme's job.
+
+`TransportTls.material(TlsSettings)` and `TransportTls.parameters(SSLContext, TlsSettings)` (package
+`...transport.jdk`) give other transports the same TLS handling: an `SSLContext` with its
+`X509TrustManager` (`null` when JDK defaults apply; a caller-supplied `SSLContext` is not covered)
+and the protocol and cipher restrictions (`null` when none are set).
+
+### OkHttp transport
+
+`reqhelme-transport-okhttp` runs requests on OkHttp 5. OkHttp provides pooling, HTTP/2 and I/O;
+ReqHelme keeps redirects, retries, admission and deadlines.
+
+```java
+OkHttpTransport okHttp = OkHttpTransport.create(TransportOptions.DEFAULTS.withHttp2(false));
+ReqHelmeClient client = ReqHelmeClient.builder().transport(okHttp).build();
+
+OkHttpTransport shared = OkHttpTransport.wrap(existingOkHttpClient);
+```
+
+- `create(TransportOptions)` builds an OkHttp client from the options: connect timeout, read
+  inactivity (OkHttp read timeout), HTTP/2, proxy, TLS (trust store, client certificate,
+  verification switches, pins, protocols, cipher suites) and the response size limit. OkHttp's own
+  redirect following and connection-failure retries are switched off. It owns the client and shuts
+  it down on `close()`.
+- `wrap(OkHttpClient)` uses your client and never shuts it down. Turn off its redirect following
+  (`followRedirects(false)`, `followSslRedirects(false)`) and `retryOnConnectionFailure(false)`
+  yourself. Response size limits are not applied.
+- A custom `SSLContext` in `TlsSettings` is not supported, because OkHttp needs its trust manager:
+  use trust and key stores. Proxy credentials are not supported yet. Both throw
+  `ReqHelmeConfigurationException`.
+- Each call's OkHttp call timeout is the request's remaining deadline, so connect, send, wait and
+  body read are all bounded. Cancellation calls `Call.cancel()`.
+- With Spring, declare the transport as a bean and select it per client:
+  `reqhelme.clients.<name>.transport: okHttpTransport`.
+
 ### Resource groups
 
 A resource group gives some requests their own limits, executor and (optionally) their own
@@ -714,14 +987,25 @@ ReqHelmeClient client = ReqHelmeClient.builder()
         .resourceGroup(ResourceGroup.named("bulk")
                 .maxConcurrentRequests(4).maxQueuedRequests(20)
                 .executor(bulkExecutor)
-                .connectTimeout(Duration.ofSeconds(10)))         // transport overrides give it its own pool
+                .connectTimeout(Duration.ofSeconds(10)))         // settings of the group's own pool
         .resourceGroupResolver((method, uri, attributes) -> uri.getPath().startsWith("/export") ? "bulk" : null)
         .build();
 client.get().uri("/reports").resourceGroup("bulk").retrieve().body(byte[].class);
 ```
 
-`sharedConnections()` keeps the client's pool while still isolating limits. An unknown group name
-is a configuration error.
+| `ResourceGroup` method | Default (`named(name)`) | Notes |
+|---|---|---|
+| `named(String)` | own pool, 100 concurrent, 1000 queued | The name must be an HTTP token (letters, digits, `-`, `.`, `_` and similar; no spaces or `/`) |
+| `maxConcurrentRequests(int)`, `maxQueuedRequests(int)` | 100, 1000 | At least 1 and 0 |
+| `executor(Executor)` | the client's | For async requests of the group; never closed by ReqHelme |
+| `connectTimeout`, `readInactivityTimeout`, `tls(TlsSettings)`, `proxy(ProxySettings)` | the client's | Settings of the group's pool |
+| `transport(HttpTransport)` | none | A transport you own for this group; never closed by ReqHelme |
+| `sharedConnections()` | off | Shares connections with clients and groups that have equal transport settings; only executor and limits are isolated |
+
+A `ResourceGroupResolver` (`resolve(method, uri, attributes)`) picks a group for requests that did
+not name one. It runs on the calling thread before submission, must be fast, and returns a
+configured group name or `null` for the client default. An unknown group name, from the request or
+the resolver, fails the request with `ReqHelmeConfigurationException`.
 
 ### Admission: concurrency, priority, adaptive limits
 
@@ -745,6 +1029,21 @@ Waiting counts against the deadline. When a queue is full the request fails at o
     at most once per best-latency interval.
   - It grows by about 1 per round while at least half of it is in use.
   - Use `withLimits(min, initial, max)` to change the bounds.
+  - The full record is `AdaptiveConcurrencyPolicy(minLimit, maxLimit, initialLimit, tolerance,
+    backoffRatio)`. `defaults()` uses tolerance 2.0 (latency above 2 × the best counts as overload)
+    and backoff ratio 0.9 (shrink by 10 %). Validation: `1 <= minLimit <= initialLimit <= maxLimit`,
+    `tolerance > 1.0`, `0.5 <= backoffRatio < 1.0`.
+
+`ConcurrencyLimiter` is the limiter behind all of this, and the type passed to
+`builder.globalLimiter(...)` (`null` disables the global limit for that client):
+
+| Member | Meaning |
+|---|---|
+| `new ConcurrencyLimiter(name, maxConcurrent, maxQueued)` | `maxConcurrent >= 1`, `maxQueued >= 0` |
+| `acquire(ExecutionContext)` | Waits for a `Permit` within the context's deadline; close the permit exactly once |
+| `setLimit(int)` | Changes the limit at runtime: raising admits waiters at once, lowering lets running work finish |
+| `maxConcurrent()`, `maxQueued()`, `inUse()`, `queued()`, `name()` | Current limit, queue bound, running and waiting counts |
+| `AGING_STEP` | 500 ms: each step of waiting counts as one priority level higher |
 
 ### TLS, proxies and certificates
 
@@ -756,10 +1055,34 @@ builder.ssl(tls -> tls.trustStore(trustStore)
 builder.proxy(ProxySettings.http("proxy.corp", 3128).credentials("user", secret));
 ```
 
+| `TlsSettings` method | Default (`TlsSettings.defaults()`) |
+|---|---|
+| `trustStore(KeyStore)` | JVM trust store |
+| `keyStore(KeyStore, char[] password)` | none (no client certificate); the password is copied |
+| `sslContext(SSLContext)` | none; a ready context used as is |
+| `verifyCertificates(boolean)`, `verifyHostname(boolean)` | `true`, `true` |
+| `protocols(String...)`, `cipherSuites(String...)` | JVM defaults (empty) |
+| `pins(String...)` | none |
+
 - Certificate and host name verification are **on** by default. `verifyCertificates(false)` and
   `verifyHostname(false)` exist for controlled test environments; their use is logged as a
   warning.
+- A pin has the form `sha256/<base64 of the SHA-256 of the SubjectPublicKeyInfo>`. The chain is still
+  validated normally and must contain at least one pinned key.
+- Use either `sslContext` or trust/key stores, not both. Verification switches and pins cannot be
+  combined with a custom `SSLContext`, and pins need certificate verification. Conflicts fail when
+  the client is built.
+- Equal settings share a connection pool; different settings never share connections.
 - In Spring Boot: `reqhelme.clients.<name>.ssl.bundle: <spring.ssl bundle>`.
+
+| `ProxySettings` factory | Effect |
+|---|---|
+| `jvmDefault()` (default) | The JVM's `ProxySelector` (`https.proxyHost`, ...) |
+| `direct()` | No proxy, even if one is configured for the JVM |
+| `http(host, port)` | An HTTP proxy; HTTPS targets are tunneled with `CONNECT` |
+| `selector(ProxySelector)` | Your own selector, e.g. with bypass rules |
+| `.credentials(user, char[] secret)` | Basic proxy authentication, sent only to the proxy; not on `direct()` |
+
 - **Certificate rotation without restart:**
 
 ```java
@@ -772,9 +1095,18 @@ builder.sslContext(certificates.sslContext());
 ```
 
 Files are re-read when their modification time or size changes. Checks happen during handshakes
-at most once per interval, or on `reload()`. A broken file keeps the previous material in use and
-is reported by `lastError()`. Pooled connections keep their certificate until they close. Write
-new files with an atomic move.
+at most once per `checkInterval` (default 1 minute), or on `reload()`, which returns whether
+anything was replaced. There is no background thread. A broken file keeps the previous material in
+use and is reported by `lastError()`. Pooled connections keep their certificate until they close.
+Write new files with an atomic move.
+
+- Stores are PKCS#12 by default; `keyStore(path, password, type)` and
+  `trustStore(path, password, type)` take another type, e.g. `"JKS"`.
+- Configure a key store, a trust store or both. Without a trust store the JDK's trusted
+  certificates apply.
+- `build()` loads the stores immediately and throws `IllegalStateException` if one cannot be
+  read, so a bad file fails at startup rather than at the first request.
+- Passwords come from suppliers, are read only while loading and are wiped afterwards.
 
 ---
 
@@ -804,18 +1136,23 @@ client.get().uri("/x").retry(RetryPolicy.NONE).retrieve().body(X.class);   // of
 
 | `RetryPolicy` component | Default (`defaults()`) | Meaning |
 |---|---|---|
-| `maxAttempts` | 3 | Total attempts including the first |
-| `initialBackoff`, `multiplier`, `maxBackoff` | 200 ms, ×2, 2 s | Delay between attempts |
-| `jitter` | 0.5 | Random spread of each delay |
-| `retryStatuses` | 429, 502, 503, 504 | Statuses that are retried |
-| `honorRetryAfter`, `maxRetryAfter` | true, 30 s | Use the server's `Retry-After` |
-| `attemptTimeout` | none | Max wait for one attempt's response headers |
-| budget | 20 % of requests + 10/s | Retries per client; when exhausted, failures are returned instead |
+| `maxAttempts` | 3 | Total attempts including the first; 1 disables retries |
+| `initialBackoff`, `multiplier`, `maxBackoff` | 200 ms, ×2, 2 s | Delay between attempts (`backoff(initial, growth, max)`) |
+| `jitter` | 0.5 | Random spread of each delay (0.5 = up to ±50 %) |
+| `retryStatuses` | 429, 502, 503, 504 | Statuses that are retried; transport failures are retried as well |
+| `honorRetryAfter`, `maxRetryAfter` | true, 30 s | Use the server's `Retry-After`; a larger value ends the retries |
+| `attemptTimeout` | none | Max wait for one attempt's response headers, capped by the total deadline |
+| `budgetRatio`, `budgetMinPerSecond` | 0.2, 10 | Retry budget per client: 20 % of requests plus 10 per second; when exhausted, failures are returned instead (`budget(ratio, minPerSecond)`) |
+
+- `RetryPolicy.NONE` is one attempt and no budget; `enabled()` is `maxAttempts > 1`.
+- `withoutBudget()` limits retries only by `maxAttempts` and the deadline.
+- `baseDelay(nextAttempt)` returns the backoff before an attempt (2 = first retry) without jitter.
 
 **Rules that cannot be configured away:**
 - A request that was provably not sent (connection refused, DNS, admission) may always be retried.
 - One that may have reached the server is retried only if it is replay-safe: an idempotent
-  method, an `Idempotency-Key` header (`.idempotencyKey(...)`), or `.idempotent()`.
+  method (GET, HEAD, OPTIONS, TRACE, PUT, DELETE), an `Idempotency-Key` header
+  (`.idempotencyKey(...)`), or `.idempotent()`.
 - Non-repeatable bodies are never resent.
 - The total deadline, caller cancellation and an open circuit breaker are never retried.
 - A backoff that would not fit in the remaining deadline ends the retries.
@@ -852,19 +1189,26 @@ builder.circuitBreaker(CircuitBreakerPolicy.defaults()
 | Setting | Default |
 |---|---|
 | failure rate threshold | 50 % |
-| slow call rate threshold / duration | off |
+| slow calls: `slowCalls(duration, ratePercent)` | off (no duration, rate 100 %) |
 | window size / minimum calls | 100 / 20 |
 | open duration | 30 s |
 | half-open trial calls | 5 |
-| scope | `CLIENT` (one breaker per client) or `ORIGIN` (one per host) |
+| scope | `CLIENT` (one breaker per client) or `ORIGIN` (one per origin of each client, bounded) |
 
-Failures: transport errors, timeouts and 5xx. While open, calls fail immediately with
-`CircuitBreakerOpenException` (remote outcome `NOT_SENT`). YAML: `circuit-breaker.*`.
+Failures: 5xx responses, transport failures and timeouts. 4xx responses, caller cancellation and
+local admission rejections are not failures. Slow calls count only once `slowCalls(...)` sets a
+duration; then the breaker also opens when the share of calls slower than it reaches the rate.
+Rate thresholds are 1 to 100; window size, minimum calls and half-open calls are at least 1.
+While open, calls fail immediately with `CircuitBreakerOpenException` (remote outcome
+`NOT_SENT`). YAML: `circuit-breaker.*`.
 
 ### Rate limiting
 
-`builder.rateLimit(RateLimitPolicy.of(100, Duration.ofSeconds(1)))`. Requests over the rate wait for
-a permit within their deadline; if none will be free in time they fail. YAML:
+`builder.rateLimit(RateLimitPolicy.of(100, Duration.ofSeconds(1)))` allows at most `permits`
+attempts per `period` as a token bucket, so bursts up to `permits` pass at once. Every attempt,
+including retries, takes a permit. A request waits for a permit only if it fits in its remaining
+deadline; otherwise it fails with `RateLimitedException` without being sent (remote outcome
+`NOT_SENT`). There is no default quota: it must come from the downstream contract. YAML:
 `rate-limit.permits` and `rate-limit.period` (both required).
 
 ### Fallbacks
@@ -900,7 +1244,9 @@ client.get().uri("/x").noHedge();
 - Only replay-safe requests with repeatable bodies are hedged. The client default silently skips
   others; an explicit `hedge(...)` on them throws `ReqHelmeConfigurationException`.
 - A budget of `budgetRatio` (default 10 %) of requests, burst `maxTokens` 10, stops hedging from
-  doubling load during an outage.
+  doubling load during an outage. Without a token the request just waits for its first copy.
+  `withBudget(budgetRatio, maxTokens)` changes it: the ratio must be in (0, 1], `maxTokens` at
+  least 1.
 - YAML: `hedging.delay`, `hedging.max-hedges`.
 
 ### Resilience4j
@@ -917,8 +1263,13 @@ ReqHelmeClient client = ReqHelmeClient.builder()
 ```
 
 - Applies an existing Resilience4j `RateLimiter`, `Bulkhead` and `CircuitBreaker`, in that order.
+  At least one must be configured.
 - Rejections are never sent and fail with Resilience4j's own exceptions (`RequestNotPermitted`,
-  `BulkheadFullException`, `CallNotPermittedException`).
+  `BulkheadFullException`, `CallNotPermittedException`), which exception handlers can map.
+- The breaker records transport failures and responses matching `failureStatus` (default:
+  `HttpStatus::is5xxServerError`) as errors. A failing response is recorded as a
+  `Resilience4jInterceptor.FailureStatusException` (with `status()`); it is never thrown to callers,
+  who still get the response.
 - Resilience4j's waits run outside ReqHelme's deadline control, so keep `timeoutDuration` and
   `maxWaitDuration` short (zero is safest).
 - The bulkhead permit is released when response headers arrive.
@@ -954,8 +1305,32 @@ policies.addListener((previous, current) -> audit.log("policies v" + current.ver
   controller continues from the new limit. Resource groups keep their own limits.
 - One `RuntimePolicies` can drive several clients; each keeps its own breaker and limiter state.
 - Listeners receive the previous and the new snapshot of every change, for audit logs and metrics.
+  `removeListener` unregisters one. A throwing listener is logged and ignored.
 - With Spring, declare a `RuntimePolicies` bean and reference it per client:
   `reqhelme.clients.<name>.runtime-policies: paymentPolicies`.
+
+| `RuntimePolicies.Update` method | Effect |
+|---|---|
+| `timeout(Duration)`, `retry(RetryPolicy)`, `circuitBreaker(policy)`, `rateLimit(policy)`, `maxConcurrentRequests(Integer)` | Override that setting; `null` restores the client's own |
+| `noCircuitBreaker()`, `noRateLimit()` | Turn the client's breaker or rate limit off until changed again |
+| `clear()` | Remove every override (what `reset()` does) |
+
+An update starts from the current overrides. `update(...)` and `reset()` return the published
+`Snapshot`; `current()` returns the latest one. `Snapshot` components: `version` (0 at creation,
++1 per change), `updatedAt`, `timeout`, `retry`, `circuitBreaker`, `circuitBreakerOff`,
+`rateLimit`, `rateLimitOff`, `maxConcurrentRequests` (a `null` value means "the client's own"),
+and `isEmpty()`. `RuntimePolicies.create(Clock)` takes the clock for `updatedAt`, for tests.
+
+### Standalone resilience components
+
+The building blocks are public and thread-safe, for use outside a client (for example in your own
+interceptor):
+
+| Type | API |
+|---|---|
+| `CircuitBreaker` | `new CircuitBreaker(name, CircuitBreakerPolicy, MonotonicClock)`; `tryAcquire()`, then exactly one of `onSuccess(durationNanos)`, `onFailure(durationNanos)` or `onIgnored()` per acquired call; `state()` (`CLOSED`, `OPEN`, `HALF_OPEN`), `name()` |
+| `RateLimiter` | `new RateLimiter(RateLimitPolicy, MonotonicClock)`; `reserve(maxWaitNanos)` returns the nanoseconds to wait (0 = now) or -1 if no permit is free in time; `release()` returns an unused reservation; `policy()` |
+| `RetryBudget` | `new RetryBudget(ratio, minPerSecond, MonotonicClock)`; `onRequest()` deposits `ratio`, `tryRetry()` withdraws one token, `enabled()`. The balance is capped at `max(10, 10 × minPerSecond)` |
 
 ---
 
@@ -974,7 +1349,26 @@ client.get().uri("/other").auth(otherProvider);
 is the host of the client's base URL; otherwise it is the hosts passed to `auth(provider, hosts...)`.
 Auth runs after interceptors and on every redirect hop, so a redirect to another origin never
 carries credentials. Headers you set yourself (`Authorization`, `Cookie`, `Proxy-Authorization`)
-are removed on cross-origin redirects.
+are removed on cross-origin redirects. A client with `auth(provider)` but neither a base URL nor
+hosts is rejected at build time.
+
+| `Auth` factory | Provider |
+|---|---|
+| `bearer(String)`, `bearer(Supplier<String>)` | `Authorization: Bearer <token>`; the supplier is read for every attempt and must be fast |
+| `basic(String username, char[] password)` | HTTP Basic, UTF-8. The username must not contain `:`; the password array is not kept |
+| `apiKey(headerName, key)` | The key in a header of your choice |
+| `tokens(TokenSource[, TokenCacheOptions])` | A caching `TokenCache`; see below |
+| `sharedTokens(TokenSource, SharedTokenStore, key[, TokenCacheOptions])` | A `TokenCache` that shares tokens between instances |
+| `tokens(source, options, MonotonicClock)`, `sharedTokens(source, store, key, options, MonotonicClock, Clock)` | The same with controllable clocks, for tests |
+
+Credentials containing CR, LF or NUL are rejected. `Auth.BEARER_PREFIX` (`"Bearer "`) and
+`Auth.BASIC_PREFIX` (`"Basic "`) are the scheme prefixes.
+
+A custom `AuthProvider` implements `apply(ClientRequest.Builder, AuthContext)`. It is called once
+per physical attempt, after interceptors and just before sending, so retries use fresh
+credentials. `AuthContext` gives `requestId()`, `deadline()` (credential acquisition must not wait
+beyond it) and `uri()`. Report failures as `AuthenticationException`; the request is then not
+sent.
 
 ### Token caching and renewal
 
@@ -988,6 +1382,20 @@ are removed on cross-origin redirects.
 - handles a rejected token (by default a `401`) as configured, see below.
 
 `TokenCacheOptions.defaults().header("X-Auth", "Token ")` changes where the token goes.
+
+| `TokenCacheOptions` component | Default | Notes |
+|---|---|---|
+| `headerName`, `prefix` | `Authorization`, `"Bearer "` | `header(name, prefix)`; the prefix may be empty |
+| `refreshBefore` | 30 s | Capped at half the token's lifetime, with jitter |
+| `clockSkew` | 5 s | Capped at a tenth of the lifetime |
+| `fetchTimeout` | 10 s | Positive; shared by all requests waiting for the fetch |
+| `failureBackoff` | 1 s | Fail fast for this long after a failed fetch |
+| `onRejectedToken` | `REFRESH_AND_RETRY` | See below |
+| `rejectionStatuses` | `{401}` | Non-empty, 4xx only |
+
+The canonical constructor takes all eight components; the six-argument constructor (without the
+last two) uses the default rejection handling. `TokenCache.invalidate()` drops the cached token so
+the next request fetches a new one.
 
 #### When the API rejects the token
 
@@ -1040,16 +1448,67 @@ TokenSource legacy = JsonTokenEndpoint.builder(URI.create("https://legacy.exampl
         .build();
 ```
 
-Custom sources implement `TokenSource.fetch(Deadline)` (and optionally `refresh(current, deadline)`)
-and return an `AccessToken(value, expiresIn, refreshToken)`. Token endpoint responses are capped at
-64 KiB. Error bodies, secrets and tokens never appear in exceptions or logs. Failures raise
-`AuthenticationException`.
+`OAuth2ClientCredentials` (RFC 6749 client credentials grant):
+
+| Builder method | Default | Notes |
+|---|---|---|
+| `builder(URI tokenUri)` | | http or https only |
+| `clientId(String)` | required | |
+| `clientSecret(String)`, `clientSecret(Supplier<String>)` | required | The supplier is read on each fetch, so rotation needs no restart |
+| `scope(String...)`, `audience(String)` | none | Scopes are sent space-separated |
+| `clientAuthentication(ClientAuthentication)` | `BASIC_HEADER` | `BASIC_HEADER`: `Authorization: Basic` header (RFC 6749 recommendation). `REQUEST_BODY`: `client_id` and `client_secret` form fields |
+| `client(ReqHelmeClient)` | a shared internal client with a 30 s timeout | For mutual TLS or a proxy. It must not authenticate with this token source |
+
+Client-credentials tokens are fetched again rather than refreshed.
+
+`JsonTokenEndpoint` is for non-standard login APIs that return the token in JSON:
+
+| Builder method | Default | Notes |
+|---|---|---|
+| `builder(URI)` | | |
+| `method(HttpMethod)` | `POST` | |
+| `header(name, String / Supplier)` | none | Suppliers are read on each fetch |
+| `formField(name, String / Supplier)` | none | Sent as `application/x-www-form-urlencoded` |
+| `jsonBody(Supplier<String>)` | none | Raw JSON body; cannot be combined with form fields |
+| `accessTokenPath(String)` | required | Dotted path, e.g. `access_token` or `data.token` |
+| `expiresIn(path, ChronoUnit)` | none | Relative lifetime field |
+| `expiresAt(path)` | none | Absolute expiry: epoch seconds or an ISO-8601 instant |
+| `fixedLifetime(Duration)` | none | The provider's documented lifetime when the response has none |
+| `refreshTokenPath(path)` | none | Where the refresh token is |
+| `refresh(URI endpoint, String field)` | none; field `DEFAULT_REFRESH_FIELD` (`"refresh_token"`) | Refresh endpoint receiving the refresh token as a form field; a failed refresh falls back to a new login |
+| `client(ReqHelmeClient)` | the shared internal client | |
+
+At most one of `expiresIn`, `expiresAt` and `fixedLifetime` may be set. With none of them, or
+when the field is missing, the token has no known lifetime: it is used until the server rejects
+it, and no expiry is guessed (JWT claims are never read).
+
+Custom sources implement `TokenSource`:
+
+| Method | Contract |
+|---|---|
+| `fetch(Deadline)` | Obtain a token within the deadline. Called by one thread at a time per cache |
+| `refresh(AccessToken current, Deadline)` | Renew a token that has a refresh token; the default calls `fetch` |
+| `invalidate(AccessToken)` | Called once when the server rejected the token; sources that cache or share tokens drop it. Default: nothing |
+
+They return an `AccessToken(value, lifetime, refreshToken)`, or `AccessToken.of(value, lifetime)`
+without a refresh token. `lifetime` is counted from receipt; `null` means unknown, and such a token
+is used until it is rejected. `toString()` never prints the token.
+
+Token endpoint responses are capped at 64 KiB. Error bodies, secrets and tokens never appear in
+exceptions or logs. Failures raise `AuthenticationException` (remote outcome `NOT_SENT`). When the
+endpoint answered with a non-2xx status, the cause chain contains a `TokenEndpointException` (an
+`IOException`) whose `getStatus()` returns it; `AuthenticationException.getTokenEndpointStatus()`
+finds it for you.
 
 YAML (per client only; credentials are rejected in `reqhelme.defaults`):
 `auth.bearer-token`, `auth.basic.username|password`,
 `auth.oauth2.token-uri|client-id|client-secret|scopes|audience|on-rejected-token|rejected-token-statuses`,
 `auth.provider` (an
-`AuthProvider` bean name) and `auth.hosts`.
+`AuthProvider` bean name) and `auth.hosts`. `auth.oauth2` always uses `BASIC_HEADER` client
+authentication. Its token requests go through the client's `transport` bean when one is set (the
+client's own or from `reqhelme.defaults`); otherwise through the shared internal token client,
+which does not use the client's `ssl` or `proxy` settings. For other needs, declare the provider in
+code and reference it with `auth.provider`.
 
 ### Sharing tokens between instances
 
@@ -1081,6 +1540,23 @@ reqhelme.clients.orders.auth.oauth2:
 - Store failures count as a miss, so an unavailable store never breaks requests.
 - Tokens are bearer credentials: restrict and, where possible, encrypt the store.
 
+To use another store, implement `SharedTokenStore` (thread-safe):
+
+| Method | Contract |
+|---|---|
+| `get(key)` | `Optional<SharedToken>` |
+| `put(key, SharedToken)` | Store the token |
+| `remove(key, tokenValue)` | Remove the entry only if it still holds `tokenValue`, so a newer token from another instance survives |
+
+`SharedToken(value, expiresAt)` is a serializable record; `expiresAt` is a wall-clock `Instant`, or
+`null` when the issuer gave no lifetime. `toString()` never prints the value. Use one key per
+credential identity and never put secrets in it.
+
+`SpringCacheTokenStore(Cache)` is the Spring adapter. Expiry is checked on read, so give the cache a
+time-to-live longer than your token lifetimes to keep old entries from lingering. Its `remove` is
+not atomic: a token stored by another instance between the check and the eviction is lost and
+fetched again.
+
 ### HMAC request signing
 
 ```java
@@ -1096,10 +1572,20 @@ For each request to a listed host it adds:
 - `X-Signature-Timestamp`, the epoch seconds;
 - `X-Signature: keyId="..",algorithm="hmac-sha256",signature=".."`.
 
-The HMAC covers method, path with query, host, timestamp and digest. Replace the signed string
-with `canonicalString(fn)`, and the header names with `timestampHeader` and `signatureHeader`.
-Streaming bodies are refused unless `allowUnsignedStreamingBodies()` is set. The key is read per
-request, and only a copy of it is wiped.
+The HMAC-SHA256 covers, one per line: method, raw path with query, lower-case `host[:port]`,
+timestamp and digest. `HmacRequestSigner.defaultCanonicalString(SigningInput)` builds that string.
+Replace it with `canonicalString(fn)`, where `SigningInput(method, uri, epochSeconds,
+contentDigest)` holds the inputs, and the header names with `timestampHeader` and
+`signatureHeader`.
+
+- `hosts(...)` is required (`build()` throws otherwise). Hosts match exactly, case-insensitively;
+  requests to other hosts pass through unsigned.
+- Streaming bodies cannot be digested in advance and are refused with
+  `ReqHelmeConfigurationException`. With `allowUnsignedStreamingBodies()` they are signed with
+  `UNSIGNED-PAYLOAD` in place of the digest.
+- Retries resend the same signed request, so the timestamp is that of the first attempt.
+- `clock(Clock)` sets the timestamp source, for tests.
+- The key is read per request, and only a copy of it is wiped. An empty key fails the request.
 
 ### Spring Security
 
@@ -1156,6 +1642,33 @@ sequenceDiagram
   C-->>App: stored response (RECOVERED, original timeout kept)
 ```
 
+### Cache storage API
+
+`ResponseCache` is the storage SPI. Keys already contain the request identity, so implementations
+never inspect them. Calls run on request threads inside the deadline: be thread-safe and fast, and
+give a remote store its own short timeout.
+
+| Method | Contract |
+|---|---|
+| `get(key)` | The entry, or `null` |
+| `put(key, CachedResponse)`, `invalidate(key)`, `invalidateAll()` | Store and remove |
+| `isShared()` | Default `false`; `true` for caches other processes or users read, which then never store `private` responses |
+
+`CachedResponse(status, headers, body, storedAt, freshFor, varyValues)` is the stored entry:
+`storedAt` is when the response was received and never changes, `freshFor` is how long it counts as
+fresh for cache-first reads, and `varyValues` holds the request header values it varies on.
+Helpers: `age(Instant now)`, `isFresh(Instant now)` and `sizeBytes()` (approximate).
+
+| Implementation | Notes |
+|---|---|
+| `InMemoryResponseCache.create()` / `new InMemoryResponseCache(maxEntries)` | LRU, 1000 entries by default, 64 MiB in total, at most `MAX_ENTRY_BYTES` (1 MiB) per entry; larger entries are not stored. `size()`, `invalidate`, `invalidateAll` |
+| `SpringCacheResponseCache(Cache, boolean shared)` | Any Spring `Cache` backend. Entries are stored as bytes; unreadable entries are evicted and treated as misses. Size and expiry are configured on the backend |
+
+`CachedResponseCodec.encode(CachedResponse)` and `decode(byte[])` turn entries into bytes for
+plain Java stores (Redis, Memcached, files). The format is versioned and holds no class names, so
+decoding never instantiates arbitrary types; data with an unknown magic number or version is
+rejected with `IllegalArgumentException`.
+
 ---
 
 ## 9. Observability
@@ -1168,9 +1681,9 @@ builder.logging(LoggingOptions.defaults()
         .format(LogFormat.JSON)
         .detail(LoggingOptions.Detail.HEADERS)
         .slowThreshold(Duration.ofMillis(500))            // log successes only when slower
-        .sampleSuccesses(0.1)                             // or log 10 % of fast successes
         .redactor(Redactor.defaults().withSensitiveHeaders("X-Internal"))
         .sink(line -> myLogger.info(line)));
+builder.logging(LoggingOptions.defaults().sampleSuccesses(0.1));   // or log 10 % of successes
 client.get().uri("/x").logging().retrieve().body(X.class);   // just this request
 ```
 
@@ -1182,25 +1695,50 @@ client.get().uri("/x").logging().retrieve().body(X.class);   // just this reques
 | `JSON` | One line of JSON for log pipelines |
 | `PRETTY_JSON` | Indented JSON |
 
-- Output goes to the System.Logger `io.github.reqhelme.http`: INFO for success, WARNING for
-  failures. SLF4J and Log4j bridges pick it up.
+| `LoggingOptions` component | Default (`defaults()`) |
+|---|---|
+| `detail` | `BASIC` (method, URI, status, outcome, timings); `HEADERS` adds redacted request and response headers |
+| `format` | `TABLE` |
+| `slowThreshold` | none |
+| `redactor` | `Redactor.defaults()` |
+| `sink` | `null`: the System.Logger `io.github.reqhelme.http` |
+| `successSampleRate` (`sampleSuccesses`) | 1.0 |
+
+- Without a sink, output goes to the System.Logger `LoggingObserver.LOGGER_NAME`
+  (`io.github.reqhelme.http`): INFO for success, WARNING for every other outcome. SLF4J and Log4j
+  bridges pick it up. With a sink, every line goes to the sink.
 - **Bodies are never logged.**
-- Headers (detail `HEADERS`) are redacted: `Authorization`, `Proxy-Authorization`, `Cookie`,
-  `Set-Cookie`, API key headers and any header whose name contains `token`, `secret`, `password`,
-  `apikey`, `session` or `credential` are masked. You can add names, but never remove the
-  built-in ones.
-- Control characters are stripped (no log injection) and long values truncated. URIs are logged
-  without query strings.
-- Failures are always logged. Sampling and the slow threshold only skip fast successes.
+- Every outcome other than `SUCCESS` is always logged. A slow threshold logs only successes at or
+  above it; the sample rate then has no effect. Without a slow threshold, `sampleSuccesses(rate)`
+  logs that share of successes.
+- URIs are logged without query strings.
+- `LoggingObserver` (`new LoggingObserver(LoggingOptions)`) is the observer behind `logging(...)`;
+  register it yourself with `observer(...)` if you need it next to others.
+  `SummaryFormatter.format(RequestSummary, LogFormat)` renders a summary in any of the formats.
+
+Headers (detail `HEADERS`) are redacted by a `Redactor`:
+
+| Member | Behavior |
+|---|---|
+| Built-in names, always masked | `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, `X-Api-Key`, `Api-Key`, `X-Auth-Token`, `X-Csrf-Token` |
+| Built-in name fragments | Any header whose name contains `token`, `secret`, `password`, `apikey`, `api-key`, `session` or `credential` |
+| `withSensitiveHeaders(String...)` | Adds names; built-in ones can never be removed |
+| `isSensitive(name)` | Whether a header is masked (case-insensitive) |
+| `redact(HttpHeaders)` | A read-only copy with sensitive values replaced by `Redactor.MASK` (`***`) and the rest sanitized |
+| `sanitize(String)` (static) | Replaces control characters with spaces (no log injection) and truncates values longer than 512 characters, adding `...` |
 
 ### Request summaries and observers
 
-Every completed request produces one `RequestSummary`:
-- `requestId`, `clientName`, `resourceGroup`, `method`, the redacted `uri` and `uriTemplate`;
-- `status`, `outcome`, `remoteOutcome`, `failure` (type and sanitized message);
-- `startedAt`, `elapsed`, `phases`, `attempts`;
+Every completed request produces one `RequestSummary` (built only when an observer is registered):
+- `requestId`, `clientName` and `resourceGroup` (`null` when absent), `method`, the redacted `uri`
+  (scheme, host, port and path) and `uriTemplate`;
+- `status` (-1 if no response was received), `outcome`, `remoteOutcome`, `failure` (a
+  `RequestSummary.Failure(type, message)` with a sanitized message, or `null`);
+- `startedAt` (wall clock, display only), `elapsed`, `phases` (phases that did not run are
+  absent), `attempts` (1 without retries, 0 if nothing was sent);
 - `source` (`NETWORK`, `CACHE`, `CACHE_FALLBACK`, `REVALIDATED`);
-- headers, only when an observer asks for them.
+- `requestHeaders` and `responseHeaders`, redacted, or `null` unless an observer asks for them;
+- `slowestPhase()`: the phase that took longest, or `null`.
 
 ```java
 builder.observer(summary -> metrics.record(summary.clientName(), summary.elapsed(), summary.outcome()));
@@ -1218,15 +1756,58 @@ builder.observer(MicrometerObserver.create(meterRegistry));                     
 builder.requestInterceptor(ObservationInterceptor.create(observationRegistry));  // observation "http.client.requests"
 ```
 
-Tags are low-cardinality: `client`, `group`, `method`, `uri` (the template), `status`, `outcome`. The Spring Boot starter
-wires the application's `ObservationRegistry` if present (metrics and tracing through its
-handlers), otherwise a timer in the unique `MeterRegistry`.
+`create(registry, meterName)` and `create(registry, observationName)` choose other names; the
+defaults are the `DEFAULT_NAME` constants of each class.
+
+`MicrometerObserver` records one timer per logical request (retries are not counted separately)
+with these tags:
+
+| Tag | Value |
+|---|---|
+| `client`, `group` | Client name and resource group, or `none` |
+| `method` | HTTP method |
+| `uri` | The URI template, or `none` for a concrete URI, so ids never become tag values |
+| `status` | Status code, or `NONE` when no response was received |
+| `outcome` | `RequestSummary.Outcome` (`SUCCESS`, `HTTP_ERROR`, `TIMEOUT`, ...) |
+
+`ObservationInterceptor` creates a Micrometer `Observation` per exchange; with Micrometer Tracing it
+creates client spans and injects trace headers such as `traceparent`. Its low-cardinality key
+values follow Spring's HTTP client conventions:
+
+| Key | Value |
+|---|---|
+| `method` | HTTP method |
+| `uri` | The URI template, or `none` |
+| `client.name` | Target host, or `none` |
+| `status` | Status code, or `CLIENT_ERROR` when no response was received |
+| `outcome` | By status series: `INFORMATIONAL`, `SUCCESS`, `REDIRECTION`, `CLIENT_ERROR`, `SERVER_ERROR`; `UNKNOWN` on failure |
+| `exception` | Simple class name of the failure, or `none` |
+
+Register it as the **first** interceptor so the observation covers the whole exchange, including
+retries and redirects. It ends when response headers arrive, so body reading is not included. With
+a no-op registry it does nothing.
+
+The Spring Boot starter wires one of them: `ObservationInterceptor` with the application's
+`ObservationRegistry` when there is exactly one and it is not a no-op registry, otherwise
+`MicrometerObserver` with the `MeterRegistry` when there is exactly one, otherwise nothing.
 
 ### Lifecycle events
 
-`builder.lifecycleListener(event -> ...)` receives `LifecycleEvent`s (`PHASE_STARTED`,
-`PHASE_ENDED`, `SUCCEEDED`, `FAILED`) with the request id, phase, duration and failure. Listeners
-run on the request's thread, so keep them cheap. With no listener, events cost nothing.
+`builder.lifecycleListener(event -> ...)` receives `LifecycleEvent` records:
+
+| Component | Content |
+|---|---|
+| `requestId` | Diagnostic id |
+| `type` | `PHASE_STARTED`, `PHASE_ENDED`, `SUCCEEDED`, `FAILED` |
+| `phase` | The `ExecutionPhase` the event refers to |
+| `elapsedNanos` | Monotonic time since the request started |
+| `phaseNanos` | Duration of the phase for `PHASE_ENDED`, otherwise -1 |
+| `failure` | The terminal failure for `FAILED`, otherwise `null` |
+
+Listeners run synchronously on the request's thread, so keep them cheap and non-blocking.
+Exceptions they throw are ignored. With no listener, no events are created.
+`LifecycleListener.composite(a, b, ...)` combines listeners in order (one failing listener does not
+stop the next), and `LifecycleListener.NOOP` ignores everything.
 
 ### Dashboard
 
@@ -1243,13 +1824,43 @@ reqhelme:
     success-sample-rate: 1.0          # share of successful requests kept in the list
 ```
 
+The dashboard needs a web application (servlet or reactive) and `reqhelme.dashboard.enabled=true`.
+It records the requests of Spring-managed clients only: the injected builder, the general client,
+named clients and builders from `ReqHelmeClients`. Clients built with `ReqHelmeClient.builder()`
+are not recorded unless you register the `DiagnosticsRecorder` bean (`reqHelmeDiagnosticsRecorder`)
+as their observer.
+
 | Endpoint | Content |
 |---|---|
-| `GET {path}` | HTML page (no external assets; polls every 5 s only while visible) |
-| `GET {path}/api/overview` | Totals and per client/endpoint series: count, outcomes, p50/p95/p99/max, retries, cache hits, recovered |
-| `GET {path}/api/requests?page=&size=&outcome=&client=` | Recent requests, newest first (max 200 per page) |
-| `GET {path}/api/requests/{id}` | One request with its phase timeline |
-| `GET {path}/api/config` | Effective client settings, credentials removed |
+| `GET {path}`, `GET {path}/` | HTML page (no external assets; polls every 5 s only while visible) |
+| `GET {path}/api/overview` | Totals and per client/endpoint series |
+| `GET {path}/api/requests?page=&size=&outcome=&client=` | Recent requests, newest first |
+| `GET {path}/api/requests/{id}` | One request with its phase timeline; 404 if not retained |
+| `GET {path}/api/config` | Selected raw property values; see below |
+
+- `/api/requests`: `page` is 0-based (default 0); `size` defaults to 50 and is clamped to 1–200;
+  `outcome` matches a `RequestSummary.Outcome` case-insensitively; `client` matches the client name
+  exactly. Invalid numbers fall back to the defaults.
+- Overview JSON: `startedAt`, `now`, `retained`, `maxRetained`, `dropped`, `sampledOut`,
+  `successSampleRate`, `total` and `series`. Each series has `client` and `endpoint` (method and
+  URI template; absent on `total`), `count`, `p50Ms`, `p95Ms`, `p99Ms`, `maxMs`, `retries`,
+  `cacheHits`, `recovered` and `outcomes` (count per outcome). Requests without a client name are
+  listed as `(unnamed)`, without a template as `(no template)`.
+- Request list JSON: `page`, `size` and `items`. Each item, like `/api/requests/{id}`, is the
+  `JSON` log format of a summary: `requestId`, `client`, `resourceGroup`, `method`, `uri`,
+  `uriTemplate`, `status`, `outcome`, `remoteOutcome`, `startedAt`, `elapsedMs`, `attempts`,
+  `source`, `phasesMs` (per phase name) and, on failure, `error` (`type`, `message`).
+- `/api/config` shows `defaults` and `clients` as written in `reqhelme.*` properties, and only
+  these fields when set: `baseUrl`, `timeout`, `connectTimeout`, `maxConcurrentRequests`, `retry`
+  (enabled), `circuitBreaker` (enabled), `verifyCertificates`, `verifyHostname` and
+  `authenticated` (true when any auth property is set). It is not the effective configuration:
+  `extends`, customizers, `reqhelme.defaults` inheritance and settings made in code are not
+  reflected, and credentials, headers and bean references are never shown.
+
+`DiagnosticsRecorder` is a `RequestObserver`:
+`new DiagnosticsRecorder(maxRetained, maxAge, Clock[, successSampleRate])`, `overview()`,
+`requests(page, size, Predicate<RequestSummary>)` (newest first) and `request(requestId)`. The
+records `Overview` and `SeriesView` hold the values above.
 
 - **Security:** no login, no filters, no Spring Security integration, and no change to your
   security configuration. **Restrict the path at the network level.** A warning is logged at
@@ -1283,12 +1894,24 @@ Invoice invoice = RequestScope.builder()
 ```
 
 - Requests get the earlier of their own deadline and the scope's. Nested scopes can only shorten.
-- `RequestScope.current()` returns the active scope. `scope.cancel()` cancels its requests with
-  reason `PARENT`. `scope.checkActive()` throws once it has expired.
+- `RequestScope.current()` returns the active scope. `scope.cancel()` cancels its running and
+  future requests and its child scopes. `scope.checkActive()` throws the scope's timeout or
+  cancellation exception once it has stopped; `failure()` returns that exception.
 - `scope.within(() -> ...)` runs code with the scope on another thread.
-- Async requests capture the scope at submission.
-- Scope headers cannot be credentials, because they would go to every host.
+- Async requests capture the scope at submission. The scope is visible to `Parallel`, `Sequence`
+  and `OrderedExecutor` work started inside it, not to threads the body starts itself.
+- Scope headers cannot be credentials (`IllegalArgumentException`), because they would go to every
+  host. Request headers and attributes take precedence over the scope's.
 - Plain Java code is not interrupted at the deadline; call `checkActive()` between long steps.
+
+| API | Effect |
+|---|---|
+| `RequestScope.call(timeout, body)`, `RequestScope.run(timeout, runnable)` | Shorthand for `builder().timeout(timeout).call/run(...)` |
+| `Builder.timeout`, `.header`, `.attribute`, `.call(body)`, `.run(runnable)` | Without `timeout` the scope inherits the enclosing deadline (none at top level) |
+| `id()`, `parent()`, `deadline()`, `remaining()`, `elapsed()` | Identity and timing |
+| `headers()`, `attributes()` | Read-only values added to every request |
+| `cancellation()`, `isCancelled()` | The cancellation signal (`onCancel` callbacks) |
+| `deadlineOn(MonotonicClock)` | The deadline on another clock, for clients with their own clock |
 
 ### Sequence
 
@@ -1305,7 +1928,17 @@ CompletableFuture<Receipt> async = checkout.executeAsync(Duration.ofSeconds(5));
 
 A sequence is an immutable, reusable definition. Each execution has one scope. No step starts
 after the scope stops. Failures propagate unchanged unless a `recover` matches them, and timeouts
-or cancellations of the sequence itself are never recovered. `describe()` lists the steps.
+or cancellations of the sequence itself are never recovered.
+
+| API | Effect |
+|---|---|
+| `start(name, supplier)`, `start(supplier)` | First step; unnamed steps are called `step-1`, `step-2`, ... |
+| `then(name, fn)`, `then(fn)` | Next step, given the previous result |
+| `recover(fn)`, `recover(predicate, fn)` | Replace a failure of any earlier step (all, or matching ones) with a value |
+| `execute()` | Run on the calling thread inside the current scope, with no extra time limit |
+| `execute(timeout)` | Run on the calling thread with a total budget |
+| `executeAsync(timeout[, executor[, propagators]])` | Run on a virtual thread (or `executor`); the current scope is captured now, and cancelling the future cancels the running step |
+| `describe()` | Step names in order, e.g. `customer -> order -> order-recovery -> payment` |
 
 ### Parallel
 
@@ -1334,6 +1967,20 @@ r.elapsed();                        // wall time of the group
   counts as `CANCELLED`.
 - If a required step does not succeed, `ParallelFailureException` is thrown. It carries the
   partial results (`getResult()`), the stopping failure as cause and the others as suppressed.
+- `Parallel.run(steps...)` runs with the defaults: fail-fast, all at once, within the current
+  scope's deadline. Step names must be unique, and at least one step is required.
+- `Step.required(name, supplier)` and `Step.optional(name, supplier)`; an optional step's failure
+  does not fail the group.
+
+| `ParallelResult` | Returns |
+|---|---|
+| `get(step)` | The value; `NoSuchElementException` (cause = failure) if the step did not succeed |
+| `find(step)` | `Optional` value; empty if it did not succeed or returned `null` |
+| `status(step)` | `SUCCEEDED`, `FAILED`, `CANCELLED` (started, then stopped by fail-fast, timeout or cancellation) or `NOT_STARTED` (the group stopped first) |
+| `failure(step)` | `Optional<RuntimeException>` |
+| `outcomes()` | Map of step name to `StepOutcome(name, required, status, value, failure, elapsed)`, in the order given |
+| `allSucceeded()` | `true` when every step, required or optional, succeeded |
+| `elapsed()` | Wall time of the group |
 
 ### OrderedExecutor
 
@@ -1359,6 +2006,20 @@ CompletableFuture<Entry> f = ledger.submit(accountId, () -> api.post().uri("/ent
 - `close()` stops accepting tasks and lets queued ones run. `shutdownNow()` fails queued tasks
   and cancels running ones.
 - Ordering is local to this instance, not distributed.
+- `activeKeys()` counts keys with a running or queued task; `queuedTasks()` counts tasks waiting
+  behind a running one.
+
+| Builder method | Default | Notes |
+|---|---|---|
+| `name(String)` | `ordered` | Used in rejection messages |
+| `maxKeys(int)` | 10 000 | Keys with running or queued work |
+| `maxQueuedPerKey(int)` | 1 000 | Tasks waiting behind one key |
+| `maxQueued(int)` | 100 000 | Waiting tasks across all keys |
+| `queueTimeout(Duration)` | 30 s | `null` waits until the scope's deadline |
+| `taskTimeout(Duration)` | none | Budget of each task from acceptance, including queue time |
+| `failurePolicy(FailurePolicy)` | `CONTINUE` | `HALT_KEY` fails the tasks queued behind a failure |
+| `executor(Executor)` | a virtual thread per task | Never closed by `OrderedExecutor` |
+| `contextPropagator(ContextPropagator)` | none | Carries the submitter's context into each task; may be called several times |
 
 ```mermaid
 sequenceDiagram
@@ -1382,7 +2043,7 @@ RemoteOperationPolicy<Job> policy = RemoteOperationPolicy.builder(Job.class)
         .state(r -> r.status().value() == 202 ? RemoteState.PENDING
                 : "FAILED".equals(r.body().state()) ? RemoteState.FAILED : RemoteState.SUCCEEDED)
         .interval(Duration.ofSeconds(1)).maxInterval(Duration.ofSeconds(10)).backoff(1.5).jitter(0.2)
-        .operationTimeout(Duration.ofMinutes(2))
+        .operationTimeout(Duration.ofMinutes(2))                   // default 30 s
         .pollTimeout(Duration.ofSeconds(10))
         .maxPolls(1_000)
         .maxConsecutivePollFailures(3)
@@ -1400,8 +2061,25 @@ Report report = op.awaitResult(Report.class);   // GET the result Location
 op.cancelLocally();             // stops polling; does not cancel the remote work
 ```
 
-- **Defaults:** 202 means pending; any other 2xx or 303 means done; the status and result URIs come
-  from `Location`.
+| `RemoteOperationPolicy.Builder` method | Default |
+|---|---|
+| `state(Function<RemoteResponse<S>, RemoteState>)` | `RemoteOperationPolicy.defaultState(status)`: 202 is `PENDING`, any other 2xx or 303 is `SUCCEEDED`, anything else `FAILED` |
+| `statusLocation(Function<RemoteResponse<S>, String>)` | The submission response's `Location` header (absolute or relative) |
+| `resultLocation(Function<RemoteResponse<S>, String>)` | The final status response's `Location` header |
+| `interval(Duration)` | 1 s (first delay between polls) |
+| `maxInterval(Duration)` | 10 s |
+| `backoff(double multiplier)` | 1.5 |
+| `jitter(double)` | 0.2 |
+| `operationTimeout(Duration)` | 30 s |
+| `pollTimeout(Duration)` | 10 s |
+| `maxPolls(int)` | 1000 |
+| `maxConsecutivePollFailures(int)` | 3 |
+| `honorRetryAfter(boolean, Duration max)` | on, at most 5 min |
+| `allowedHosts(String...)` | none: only the submission's origin (scheme, host, port) |
+
+`RemoteOperationPolicy.builder(Class)` or `builder(TypeRef)` sets the status body type. A policy is
+immutable; share one per API.
+
 - Nothing polls until you ask, so a submitted operation can be fire-and-forget (accepted ≠ done).
 - Waits between polls hold no thread. Polls never overlap. Each poll is bounded by
   `min(pollTimeout, remaining)`. No poll starts if the next delay would pass the deadline.
@@ -1414,6 +2092,22 @@ op.cancelLocally();             // stops polling; does not cancel the remote wor
   - `RemoteOperationException(UNKNOWN)` when the status cannot be read (after the transient
     failure allowance for I/O, poll timeout, 429 and 5xx).
   - `ReqHelmeCancelledException` after `cancelLocally()`.
+- `RemoteOperationException.getLastResponse()` returns the last response received, or `null`.
+  Stopping to poll never cancels the remote work.
+
+| `RemoteOperation` method | Returns |
+|---|---|
+| `submit(client, request, policy)`, `resume(client, statusUri, policy)` | Start, or continue from a stored status URI |
+| `id()`, `statusUri()` | Identity; the status URI is `null` if the operation finished on submission |
+| `acknowledgement()` | The submission response; `null` for a resumed operation |
+| `state()`, `latest()`, `isDone()`, `remaining()` | Latest known `RemoteState`, latest response, whether settled, time left of the budget |
+| `pollNow()` | Polls once and returns the state |
+| `await()`, `awaitAsync()` | Polls until settled |
+| `awaitResult(Class / TypeRef)` | Waits for success, then GETs the result location |
+| `cancelLocally()` | Stops polling and fails waiters with a caller cancellation |
+
+Each response is a `RemoteResponse<S>(uri, status, headers, body)` record: the requested URI, the
+status, read-only headers and the converted status body (`null` when there was none).
 
 ### Idempotency and reconciliation
 
@@ -1440,6 +2134,13 @@ r.path();   // DIRECT, RECONCILED or RESUBMITTED
 - `FOUND` returns the value. `ABSENT` rethrows the original failure, unless resubmission allows
   one more attempt. Still unknown after the lookups raises `UnknownOutcomeException`.
 - The lookup budget runs inside the current scope, so reserve it there.
+- Defaults: `budget` 5 s, `lookups` 3 with 200 ms between them, no resubmission. `lookup(...)` is
+  required.
+- A lookup returns `LookupResult.found(value)`, `absent()` (only when the answer is authoritative)
+  or `unknown()` (cannot tell yet, e.g. the index lags); `kind()` and `value()` read it.
+- `execute()` returns `Reconciliation.Result(value, path, originalFailure)`: `originalFailure` is
+  the unknown-outcome failure that started reconciliation, or `null` for `DIRECT`.
+  `executeForValue()` returns just the value.
 
 ### Webhooks and callbacks
 
@@ -1487,6 +2188,38 @@ ResponseEntity<Void> jobEvent(@RequestHeader HttpHeaders headers, @RequestBody b
   when they settle. After a restart, `callbacks.restore(client, policy)` resumes them.
 - At most 10 000 operations are pending per `OperationCallbacks` by default.
 
+| `WebhookVerifier.Builder` method | Default |
+|---|---|
+| `signatureHeader(name)` | required. Several comma-separated signatures (and repeated headers) are accepted |
+| `signaturePrefix(prefix)` | none; compared case-insensitively |
+| `encoding(Encoding)` | `HEX` (or `BASE64`) |
+| `algorithm(String)` | `HmacSHA256` (any `javax.crypto.Mac` name) |
+| `secret(Supplier<byte[]>)` | at least one; call again per extra secret during a rotation |
+| `timestampHeader(name)` | none; enables the freshness check (epoch seconds) |
+| `tolerance(Duration)` | 5 min |
+| `signedPayload(SignedPayload)` | `BODY`; `TIMESTAMP_DOT_BODY` signs `<timestamp>.<body>` and needs a timestamp header |
+| `idHeader(name)` | none; when set, the id is required |
+| `replayGuard(ReplayGuard)` | none; needs an id header |
+| `maxBodyBytes(int)` | 1 MiB |
+| `clock(Clock)` | system UTC, for tests |
+
+`verify(headers, body)` returns a `VerifiedWebhook(id, timestamp, headers, body)` (`id` and
+`timestamp` are `null` when not configured; `bodyAsString()` decodes UTF-8). The failure reasons
+(`WebhookVerificationException.getReason()`) are `MISSING_SIGNATURE`, `INVALID_SIGNATURE`,
+`MISSING_TIMESTAMP`, `INVALID_TIMESTAMP`, `STALE_TIMESTAMP`, `MISSING_ID`, `REPLAYED` and
+`TOO_LARGE`.
+
+- `ReplayGuard` has one method, `firstSeen(id, keepUntil)`: `true` the first time, `false` for a
+  repeat. The verifier keeps ids for twice the tolerance. `InMemoryReplayGuard.create(maxEntries[,
+  Clock])` is a bounded single-instance guard that drops the oldest ids first.
+- `OperationStore` is the persistence SPI: `save(PendingOperation)`, `remove(key)` and
+  `pending()`. `PendingOperation(key, statusUri, createdAt)` holds no bodies or credentials.
+- `OperationCallbacks.create()` (memory only), `create(store)`, or
+  `create(store, maxPending, clock)`. `register(key, operation)` throws `IllegalStateException`
+  when the key is already registered or too many operations are pending. `signal(key)` returns
+  `false` when no operation is registered under the key. `operation(key)` returns the pending
+  operation; `pendingCount()` counts them. `restore` needs a store.
+
 ---
 
 ## Streaming
@@ -1507,12 +2240,18 @@ try (EventStream<Price> prices = NdJson.open(client.get().uri("/prices.ndjson"),
 }
 ```
 
-| Limit | Default |
-|---|---|
-| Whole stream | the request's `timeout`: set a long one for streams |
-| First event or line | 30 s |
-| Idle between lines (SSE comments count) | 60 s |
-| Size of one event or line | 1 MiB |
+| Limit | Default (`StreamLimits.DEFAULTS`) | Wither |
+|---|---|---|
+| Whole stream | the request's `timeout`: set a long one for streams | |
+| First event or line | 30 s | `withFirstEvent` |
+| Idle between lines (SSE comments count) | 60 s | `withIdle` |
+| Size of one event or line | 1 MiB | `withMaxEventBytes` |
+
+`ServerSentEvents.open(request[, limits])` and `NdJson.open(request, decoder[, limits])` open a
+stream. `EventStream` is `Iterable` and has `hasNext()` (blocks until the next item; `false` at the
+end or after `close()`), `next()`, `stream()` (closing the `Stream` closes the event stream),
+`itemCount()` (items delivered so far), `lastEventId()` and `retry()` (SSE only, otherwise `null`).
+An SSE event without an `event` field has the type `ServerSentEvent.DEFAULT_EVENT` (`"message"`).
 
 - The stream is pull-based: a slow consumer slows the producer through TCP, and at most one item
   plus the read buffer is held.
@@ -1568,6 +2307,32 @@ session.close();                                     // or session.closeFuture()
 - `onClose` is called exactly once, also when the connection drops (status 1006).
 - Each session owns its JDK HTTP client, released when the session ends.
 
+| `WebSocketConnector.Builder` method | Default |
+|---|---|
+| `connectTimeout(Duration)` | 10 s (TCP connect plus handshake) |
+| `idleTimeout(Duration)` | off |
+| `sendTimeout(Duration)` | 10 s |
+| `maxMessageBytes(int)` | 1 MiB |
+| `subprotocol(String)` | none; call once per offered subprotocol |
+| `header(name, value)` | none; handshake header (protocol headers are managed by the JDK and ignored) |
+| `headerProvider(HeaderProvider)` | none |
+| `auth(AuthProvider)` | none; applied only to the handshake of the URI being connected |
+| `sslContext(SSLContext)` | JDK default |
+
+| `WebSocketSession` member | Effect |
+|---|---|
+| `id()`, `uri()`, `subprotocol()` | Identity; the subprotocol the server chose, or an empty string |
+| `isOpen()` | Whether the session is open |
+| `sendText(String)`, `sendBinary(byte[])`, `ping(byte[])` | Serialized sends, each waiting at most `sendTimeout` |
+| `close()`, `close(statusCode, reason)` | Normal close handshake (`close()` uses `NORMAL_CLOSURE`, 1000) |
+| `abort()` | Drops the connection without a close handshake |
+| `closeFuture()` | Completes with `CloseStatus(code, reason)` when the session ends for any reason; `ABNORMAL_CLOSURE` (1006) when the connection ended without a handshake |
+
+`WebSocketHandler` methods are all optional: `onOpen(session)`, `onText(session, String)`,
+`onBinary(session, byte[])` (complete messages, fragments joined), `onClose(session, statusCode,
+reason)` and `onError(session, Throwable)` (transport error, idle timeout, oversized message or a
+handler exception; `onClose` follows).
+
 ---
 
 ## 13. Routing: load balancing and shadow traffic
@@ -1597,6 +2362,21 @@ client.get().uri("https://orders/orders/{id}", id).retrieve().body(Order.class);
   duplicated.
 - Endpoint base paths are prefixed to the request path.
 - Credentials follow the real endpoint host's auth scoping.
+- Discovered endpoints are filtered by `allowedHosts` when it is set; static endpoints always
+  count.
+
+| Setting | Default |
+|---|---|
+| `strategy` | `ROUND_ROBIN` |
+| `ejection(consecutiveFailures, cooldown)` | 3 failures, 30 s |
+| `maxFailovers` | 1 (0 disables failover) |
+| `discovery`, `allowedHosts` | none |
+
+`Endpoint(uri, weight, priority)`: `Endpoint.of(uri)` has weight 1 and priority 0, `of(uri, weight)`
+priority 0. The URI must be absolute http(s) with a host and no user info, query or fragment;
+weight is at least 1, priority at least 0. `authority()` returns `host:port` with the default port
+filled in. At least one endpoint or a discovery source is required. `service()`, `endpoints()`
+(static plus allowed discovered ones) and `isEjected(endpoint)` show the current state.
 
 ### ShadowTraffic
 
@@ -1611,7 +2391,13 @@ ShadowTraffic mirror = ShadowTraffic.builder(shadowClient, URI.create("https://o
 - Only GET, HEAD and OPTIONS are mirrored, after the primary response. The copy goes through the
   separate shadow client on its own virtual thread.
 - Credential headers are never copied, and the primary is never affected.
-- Extra samples beyond `maxConcurrent` are dropped and counted (`droppedCount()`).
+- Defaults: `sampleRate` 0.01 (1 % of eligible requests), `maxConcurrent` 10 copies in flight, no
+  filter, no result callback.
+- Extra samples beyond `maxConcurrent` are dropped and counted (`droppedCount()`);
+  `mirroredCount()` counts the copies sent.
+- `onResult` receives `ShadowTraffic.Result(method, uriTemplate, primaryStatus, shadowStatus,
+  shadowElapsed, shadowFailure)`; `shadowStatus` is `null` when the copy failed, and `matches()` is
+  true when both statuses are equal.
 
 ---
 
@@ -1636,8 +2422,11 @@ mock.requests(); mock.unmatchedRequests(); mock.reset();
 ```
 
 - The mock goes through the full pipeline (deadlines, retries, auth, converters).
-- Unmatched requests fail with `MockMismatchException`. They never reach the network.
-- Faults: `CONNECTION_REFUSED` (not sent), `CONNECTION_RESET` (unknown), `NO_RESPONSE`.
+- Unmatched requests fail with `MockMismatchException`, a `ReqHelmeException` with remote outcome
+  `NOT_SENT`. They never reach the network.
+- When several stubs match, the one registered last wins.
+- Faults: `CONNECTION_REFUSED` (not sent), `CONNECTION_RESET` (may have been sent: unknown),
+  `NO_RESPONSE` (never answers; only the deadline or cancellation ends the wait).
 
 ### MockServer (real sockets)
 
@@ -1760,13 +2549,35 @@ transport, so stub the token endpoint on the mock as well.
 ```java
 MockHttp mock = MockHttp.create();
 OpenApiMock api = OpenApiMock.register(mock, Path.of("src/test/resources/payments-api.yaml"));
-api.operations();     // registered operations
-api.violations();     // requests that broke the document (missing required params, bad bodies)
+api.operations();     // registered operations, e.g. "GET /customers/{id}"
+api.violations();     // e.g. "POST /payments: missing required header Idempotency-Key"
 ```
 
-- OpenAPI 3 and Swagger 2, in YAML or JSON.
-- Responses use the documented examples, or values generated from the schemas.
+- OpenAPI 3 and Swagger 2, in YAML or JSON. `register(MockHttp, InputStream)` reads a document
+  from a stream.
+- One stub per operation, under the path of the first `servers` URL (OpenAPI 3) or `basePath`
+  (Swagger 2).
+- Requests are checked for required query parameters, headers and body. A violation is answered
+  with `400` (a JSON body with `error` and `details`) and recorded in `violations()`.
+- The response is the operation's lowest 2xx response, otherwise its `default` response (as 200),
+  otherwise an empty 200. Its body is the response's example, the first named example, or a
+  deterministic value generated from the schema.
 - Only local `$ref`s are followed, so there is no file or network access from a document.
+- A mock that answers proves nothing about the real service's authentication or permissions.
+
+### Test API reference
+
+| Type | API |
+|---|---|
+| `MockHttp` | `create()`, `on(method, pathTemplate)` (`{var}` and `*` match one segment), `requests()`, `unmatchedRequests()`, `verify(method, pathTemplate)`, `inOrder()`, `reset()` (removes stubs and recorded requests), `startServer()` |
+| `MockHttp.StubBuilder` | `host(String)`, `query(name, value)`, `header(name, value)`, `body(Predicate<String>)`, then `respond(first, then...)` (in order, the last repeats) or `respond(Function<RecordedRequest, MockResponse>)` |
+| `MockResponse` | `status(int)`, `text(status, body)`, `json(status, json)`, `bytes(status, MediaType, byte[])`, `oauth2Token(token, expiresIn)` (with `token_type` Bearer), `fault(MockFault)`; `header(name, value)`, `body(MediaType, byte[])`, `delay(Duration)` (before headers), `trickle(Duration)` (one byte per interval). Immutable |
+| `MockServer` | `baseUrl()` (`http://127.0.0.1:<port>`), `port()`, `mock()`, `close()` |
+| `Verification` | `withHeader`, `withoutHeader`, `withQueryParam`, `withBodyContaining`, `withBody(Predicate<String>)`, then `times(n)`, `never()`, `atLeast(n)`, `requests()` |
+| `RecordedRequest` | Record `(method, uri, headers, body, attempt, receivedAt, sequence)`; `bodyAsString()`, `header(name)` (first value). Streaming bodies are not captured (empty). `attempt` is 0 for requests over `MockServer` |
+| `RecordingObserver` | `summaries()`, `summaries(Predicate)`, `forUriTemplate(template)`, `last()`, `clear()`. Async requests may complete after their future; prefer sync calls in tests that inspect summaries |
+| `@ReqHelmeMockTest` | Can also be used as a meta-annotation on your own test annotations. `failOnUnmatched` (default `true`) |
+| `MockHttpExtension` | The JUnit extension behind it; register directly with `@ExtendWith(MockHttpExtension.class)`. Creates `MockHttp` and `MockServer` parameters per test method and fails on unmatched requests |
 
 ---
 
@@ -1782,7 +2593,31 @@ The starter auto-configures:
 | `ReqHelmeClients` | `get(name)`, `builder(name)`, `names()` |
 | `ExceptionHandlers` | From `@ReqHelmeAdvice` beans |
 
-Customizers:
+### Beans and back-off
+
+| Bean (name) | Type | Backs off when |
+|---|---|---|
+| `reqHelmeExceptionHandlers` | `ExceptionHandlers` | a bean with that name exists |
+| `reqHelmeBuilderFactory` | `ReqHelmeBuilderFactory` | any bean of that type exists |
+| `reqHelmeClientBuilder` | `ReqHelmeClient.Builder` (`factory.general()`) | any bean of that type exists |
+| `reqHelmeClients` | `ReqHelmeClients` | any bean of that type exists |
+| `reqHelmeClient` | `ReqHelmeClient` | any `ReqHelmeClient` bean exists |
+| `reqHelmeNamedClientRegistrar` | `NamedClientRegistrar` | – |
+
+- `ReqHelmeBuilderFactory.general()` returns the general builder (defaults and global
+  customizers); `named(name)` returns the builder of a named client, with `name` set. The name does
+  not have to be configured under `reqhelme.clients`.
+- `NamedClientRegistrar` registers one `ReqHelmeClient` bean per `reqhelme.clients.<name>`, named
+  after the client and not a default candidate, so injecting `ReqHelmeClient` by type never becomes
+  ambiguous because of them. A bean that already has that name is kept, and the client is then
+  available through `ReqHelmeClients` only (logged at INFO).
+- Beans of type `ReqHelmeAutoConfiguration.InfrastructureDefaults` (a `Builder -> Builder`
+  function) are lowest-precedence builder steps for every Spring-managed builder. The starter uses
+  them for the `JsonMapper`, metrics, the Spring response cache and the dashboard recorder.
+- `reqhelme.cache.spring-cache` and `auth.oauth2.shared-cache` need a unique `CacheManager` bean
+  and an existing cache of that name; otherwise startup fails with a message naming the property.
+
+### Customizers
 
 ```java
 @Bean
@@ -1796,9 +2631,20 @@ ReqHelmeClientCustomizer onlyPayments() {
 }
 ```
 
-Precedence, lowest to highest: built-in defaults, infrastructure (JsonMapper, metrics),
-`reqhelme.defaults`, `reqhelme.clients.<name>`, customizers, then whatever you set on the builder
-in code.
+- Customizers run in `@Order` order. A customizer applies to every builder unless it overrides
+  `appliesTo(ClientTarget)`. `ClientTarget(name, baseUrl)` describes the client; `host()` is the
+  base URL's lower-case host. `ClientTarget.GENERAL` (both `null`) is the general builder.
+- `forClient(name, customizer)` matches the client name exactly. `forHost(host, customizer)`
+  matches the host of the client's base URL exactly, case-insensitively, never as a substring.
+- Client- and host-scoped customizers apply only to named clients and builders from
+  `ReqHelmeClients.builder(name)`. For requests to dynamic URLs use host-scoped exception handlers
+  or interceptors, which see the actual destination.
+- A customizer must not return `null`.
+
+Precedence, lowest to highest: built-in defaults, `@ReqHelmeAdvice` handlers and infrastructure
+(JsonMapper, metrics, response cache), `reqhelme.defaults`, global customizers,
+`reqhelme.clients.<name>`, client- and host-scoped customizers, then whatever you set on the
+builder in code.
 
 ### Reusable client types
 
@@ -1838,8 +2684,9 @@ A shared company library can also ship its own auto-configuration that contribut
 `@ReqHelmeAdvice` classes. Applications keep the last word: their `reqhelme.clients.<name>`
 properties, client-scoped customizers and higher-precedence advice override the library.
 
-Bean references from YAML (`json-mapper`, `executor`, `auth.provider`, `header-providers`,
-`interceptors`, `observers`, `exception-handlers`, `ssl.bundle`) must exist.
+Bean references from YAML (`json-mapper`, `executor`, `transport`, `runtime-policies`,
+`auth.provider`, `header-providers`, `interceptors`, `observers`, `exception-handlers`,
+`ssl.bundle`) must exist.
 Otherwise startup fails with a message naming the property. Credential headers in
 `reqhelme.defaults.headers` are rejected.
 
@@ -1920,6 +2767,11 @@ startup; changing them requires a restart.
 Only one of `auth.provider`, `auth.bearer-token`, `auth.basic` and `auth.oauth2` may be set per
 client.
 
+A `transport` bean cannot be combined with the transport properties (`connect-timeout`,
+`read-inactivity-timeout`, `http2`, `max-response-body-size`, `ssl.*`, `proxy.*`) unless the bean
+ignores them, as `MockHttp` does; see
+[Transport options and custom transports](#transport-options-and-custom-transports).
+
 ### Other properties
 
 | Property | Type | Default | Description |
@@ -1931,6 +2783,24 @@ client.
 | `reqhelme.dashboard.max-retained-requests` | Integer | 1000 | |
 | `reqhelme.dashboard.max-age` | Duration | 24h | |
 | `reqhelme.dashboard.success-sample-rate` | Double 0–1 | 1.0 | |
+
+### Unavailable as properties
+
+These settings exist only in code. Set them with a `ReqHelmeClientCustomizer`, or reference a bean
+(`auth.provider`, `transport`, `interceptors`, ...):
+
+| Area | Code-only settings |
+|---|---|
+| OAuth2 | `clientAuthentication` (properties always use `BASIC_HEADER`), a custom token client, `TokenCacheOptions` other than the rejection settings (`header`, `refreshBefore`, `clockSkew`, `fetchTimeout`, `failureBackoff`) |
+| TLS | `cipherSuites`, `pins`, trust and key stores outside a Spring SSL bundle |
+| Proxy | `credentials`, `selector` |
+| Retry | `multiplier`, `jitter`, `retryStatuses`, `honorRetryAfter`/`maxRetryAfter`, `attemptTimeout`, `budget` |
+| Circuit breaker | `slowCalls` |
+| Adaptive concurrency | `tolerance`, `backoffRatio` |
+| Hedging | `withBudget` |
+| Logging | `redactor`, `sink` |
+| Redirects | `sensitiveHeaders` |
+| Client | `resourceGroup`, `resourceGroupResolver`, `contextPropagator`, `globalLimiter`, `defaultCookie`, `defaultApiVersion`/`apiVersionInserter`, `defaultUriVariables`, `uriBuilderFactory`, `bufferContent`, `discoverConverters`, `lifecycleListener`, `responseCache` (other than `reqhelme.cache.spring-cache`) |
 
 ### Minimal configuration
 
@@ -2035,7 +2905,7 @@ reqhelme:
 |---|---|
 | Timeout + retry | All attempts and backoffs share the total deadline. A backoff that would not fit ends the retries, and the last failure is thrown |
 | Timeout + cached fallback | At the deadline a stored entry is returned at once (`RECOVERED`, original timeout attached). A slow remote cache is never awaited |
-| Retry + auth renewal | A 401 `invalid_token` refresh-and-replay is separate from retries and happens at most once. A replay-unsafe request is not replayed |
+| Retry + auth renewal | A rejected token (any status for which `AuthProvider.isRejection` is true: 401 by default, `TokenCacheOptions.rejectionStatuses`) is handled by the `RejectedTokenPolicy`. The refresh-and-replay is separate from retries and happens at most once. A request whose body cannot be resent is not replayed |
 | Retry + circuit breaker | Every attempt asks the breaker. An open breaker stops retries with `CircuitBreakerOpenException` (not retried) |
 | Retry + rate limiting | Every attempt takes a rate permit within the deadline |
 | Retry + non-repeatable body | Never resent. A `StreamingBody` that may have been sent ends the attempts |
@@ -2061,8 +2931,8 @@ sequenceDiagram
   participant API
   App->>TC: apply token (v1)
   App->>API: GET /orders (Bearer v1)
-  API-->>App: 401 invalid_token
-  App->>TC: invalidate v1, refresh (single flight)
+  API-->>App: 401 (a rejection status)
+  App->>TC: REFRESH_AND_RETRY drops v1, fetches (single flight)
   TC-->>App: v2
   App->>API: GET /orders (Bearer v2), replayed once
   API-->>App: 200
@@ -2074,7 +2944,7 @@ sequenceDiagram
 
 | SPI | Register with | Contract |
 |---|---|---|
-| `HttpTransport` | `builder.transport(t)` | Execute one request within `ExecutionContext.deadline()`; register a cancellation callback that aborts the exchange; return a `ClientResponse` whose `close()` releases everything once; report `capabilities()` |
+| `HttpTransport` | `builder.transport(t)` | Execute one request within `ExecutionContext.deadline()`; register a cancellation callback that aborts the exchange; return a `ClientResponse` whose `close()` releases everything once; report `capabilities()`; keep `ignoresTransportOptions()` `false` unless it is a test double |
 | `BodyConverter` | `converters(...)`, `requestConverter`, `responseConverter`; or `BodyConverterProvider` in `META-INF/services` | Thread-safe; no shared mutable state; respect the charset |
 | `ClientInterceptor` | `requestInterceptor(i)` | Call `chain.proceed` at most once per path you take (more than once only for deliberate failover); never swallow cancellation |
 | `ClientRequestInitializer` | `requestInitializer(i)` | Quick, no I/O |
@@ -2132,6 +3002,19 @@ reqhelme.clients.partner.auth.provider: partnerAuth
 **Testing extensions:** use `MockHttp` or `MockServer` from `reqhelme-test` as the transport and
 assert on `requests()`. To publish an extension library, depend on `reqhelme-client` (provided or
 compile scope) and use only the public packages.
+
+### Core types for extension authors
+
+`reqhelme-core` types that transports, interceptors and token sources work with:
+
+| Type | API |
+|---|---|
+| `ExecutionContext` | Per request: `requestId()`, `deadline()`, `cancellation()`, `clock()`, `phase()`, `enterPhase(next)`, `attempts()`, `responseDeadline()` (the attempt deadline, never later than the total), `responseStatus()` (-1 before headers) / `responseStatus(int)`, `checkActive()` (throws if expired or cancelled), `remoteOutcomeNow()`, `failureFor(cause)`, `elapsed()`, `phaseDurations()` |
+| `Deadline` | Monotonic: `after(Duration[, MonotonicClock])`, `none()`, `remaining()` / `remainingNanos()` (never negative, rounded down), `isExpired()`, `isBounded()`, `budget()`, `capNanos(limit)` (`min(limit, remaining)`), `earliest(other)`, `child(budget)` (never later than this one) |
+| `Cancellation` | `cancel(CancellationReason)` (first call wins), `isCancelled()`, `reason()`, `onCancel(Runnable)` (runs at once if already cancelled) returning a `Registration` |
+| `Registration` | `unregister()` / `close()`; idempotent and cheap. `Registration.NOOP` |
+| `DeadlineScheduler` | `shared()` (one daemon thread), `create(threads)` (yours to `shutdown()`), `schedule(task, delayNanos)` returning a `Registration`, `pendingTasks()` |
+| `MonotonicClock` | `nanoTime()`; `MonotonicClock.system()` uses `System.nanoTime()`. Inject your own in tests |
 
 ---
 
@@ -2208,8 +3091,6 @@ Approved scope that is not implemented in this version:
 
 - AI modules (provider adapters, token budgets, model routing): planned for a later release.
 - Spring Security `OAuth2AuthorizedClientManager` adapter.
-- Distributed token caches.
-- Runtime policy updates (other than adaptive concurrency).
 - Published benchmark results.
 - Compiled, automatically tested documentation examples.
 
@@ -2220,22 +3101,27 @@ Approved scope that is not implemented in this version:
 | Capability | Section | Verified by |
 |---|---|---|
 | Fluent API, RestClient parity | 2 | `ReqHelmeClientTest` |
-| Deadlines, cancellation | 3 | `DeadlineAndCancellationTest`, `StreamingTest` |
+| URI builders | 2 | `UriBuilderFactoryTest` |
+| Jackson converter | 2 | `JacksonJsonConverterTest` |
+| Deadlines, cancellation | 3 | `DeadlineAndCancellationTest`, `StreamingTest`, `DeadlineTest`, `CancellationTest`, `ExecutionContextTest` |
 | Thread safety | 1 | `ThreadSafetyTest` |
 | Exception handling | 4 | `ExceptionHandlersTest`, `ExceptionMappingTest` |
-| Admission, groups, priority, per-origin, adaptive | 5 | `WorkloadAndContextTest`, `RoutingAndAdmissionTest`, `AdaptiveLimitControllerTest` |
+| Admission, groups, priority, per-origin, adaptive | 5 | `WorkloadAndContextTest`, `RoutingAndAdmissionTest`, `AdaptiveLimitControllerTest`, `ConcurrencyLimiterTest` |
 | TLS, proxy, certificate rotation | 5 | `TransportSecurityTest`, `SigningAndCertificatesTest` |
 | Retry, breaker, rate limit, fallback | 6 | `ResilienceTest`, `CircuitBreakerAndRateLimiterTest` |
 | Hedging | 6 | `RoutingAndAdmissionTest` |
 | Resilience4j | 6 | `Resilience4jInterceptorTest` |
-| Authentication, signing | 7 | `AuthTest`, `SimpleJsonTest`, `SigningAndCertificatesTest` |
+| Runtime policy updates | 6 | `RuntimePoliciesTest` |
+| Authentication, shared tokens, signing | 7 | `AuthTest`, `SimpleJsonTest`, `SigningAndCertificatesTest` |
 | Caching, revalidation, dedup, Spring Cache | 8 | `CachingTest`, `RevalidationTest`, `SpringCacheResponseCacheTest` |
 | Logging, observers, metrics | 9 | `ObservabilityTest`, `MicrometerObserverTest`, `ObservationInterceptorTest` |
 | Dashboard | 9 | `DashboardTest`, `DashboardVariantsTest` |
 | Orchestration | 10 | `OrchestrationTest` |
 | Remote operations, reconciliation | 11 | `RemoteOperationTest` |
+| Webhooks and callbacks | 11 | `WebhookVerifierTest`, `OperationCallbacksTest` |
 | Streaming | 12 | `StreamingTest` |
+| WebSocket | 12 | `WebSocketConnectorTest` |
 | Load balancing, shadow | 13 | `RoutingAndAdmissionTest` |
 | Mocks, OpenAPI, JUnit | 14 | `MockHttpTest`, `MockServerTest`, `OpenApiMockTest` |
 | Spring Boot, properties | 15, 16 | `ReqHelmeAutoConfigurationTest` |
-| OkHttp transport | 5 | `OkHttpTransportTest` |
+| OkHttp transport | 5 ([OkHttp transport](#okhttp-transport)) | `OkHttpTransportTest` |
